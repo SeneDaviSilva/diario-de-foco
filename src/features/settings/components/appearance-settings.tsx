@@ -3,9 +3,18 @@
 import * as React from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn } from "@/lib/utils";
+import type { ThemePreference } from "@/types/database";
+import { saveThemePreference } from "../services/settings-service";
 
-const THEME_OPTIONS = [
+const THEME_OPTIONS: readonly {
+  value: ThemePreference;
+  label: string;
+  description: string;
+  icon: typeof Sun;
+}[] = [
   {
     value: "light",
     label: "Claro",
@@ -38,6 +47,23 @@ export function AppearanceSettings() {
 
   const currentTheme = mounted ? (theme ?? "system") : undefined;
 
+  const handleSelect = (value: ThemePreference) => {
+    setTheme(value);
+
+    if (!isSupabaseConfigured()) {
+      return;
+    }
+
+    const supabase = createClient();
+    void supabase.auth
+      .getUser()
+      .then(({ data: { user } }) => {
+        if (!user) return;
+        return saveThemePreference(supabase, user.id, value);
+      })
+      .catch(() => undefined);
+  };
+
   return (
     <div
       role="radiogroup"
@@ -54,7 +80,7 @@ export function AppearanceSettings() {
             type="button"
             role="radio"
             aria-checked={selected}
-            onClick={() => setTheme(option.value)}
+            onClick={() => handleSelect(option.value)}
             className={cn(
               "flex cursor-pointer flex-col items-start gap-3 rounded-xl border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
               selected
