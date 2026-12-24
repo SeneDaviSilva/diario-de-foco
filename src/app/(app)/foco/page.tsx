@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Maximize2, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { FocusTargetPreview } from "@/features/timer/components/focus-target-preview";
 
 export const metadata: Metadata = {
   title: "Foco",
@@ -83,15 +86,10 @@ export default function FocusPage() {
             </div>
           </div>
 
-          {/* Vínculo de matéria/tarefa (prévia) */}
-          <div className="w-full max-w-sm rounded-xl border border-dashed border-border bg-card/80 px-4 py-3 text-center">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Estudando agora
-            </p>
-            <p className="mt-1 text-sm text-foreground">
-              Seleção de matéria e tarefa disponível na Fase 3/4
-            </p>
-          </div>
+          {/* Vínculo de matéria/tarefa */}
+          <Suspense fallback={<Skeleton className="h-20 w-full max-w-sm rounded-xl" />}>
+            <FocusTargetPreview />
+          </Suspense>
 
           {/* Controles (prévia) */}
           <div className="flex flex-wrap items-center justify-center gap-3">

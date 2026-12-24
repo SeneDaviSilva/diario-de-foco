@@ -86,3 +86,6 @@ create trigger trg_on_auth_user_created_settings
 insert into public.user_settings (user_id)
 select id from auth.users
 on conflict (user_id) do nothing;
+
+-- Atualiza o cache de schema da API do Supabase (PostgREST)
+notify pgrst, 'reload schema';

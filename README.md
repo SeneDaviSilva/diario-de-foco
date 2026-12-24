@@ -63,7 +63,7 @@ No painel do Supabase em **Authentication → URL Configuration**, configure:
 
 1. **Projeto, design system, layout e navegação** *(concluída)*
 2. **Autenticação e banco de dados** *(concluída)*
-3. Matérias e tarefas (lista + Kanban)
+3. **Matérias e tarefas (lista + Kanban)** *(concluída)*
 4. Pomodoro e cronômetro livre (baseado em timestamps)
 5. Diário de estudos
 6. Dashboard e configurações (gráficos, streak, heatmap e exportação CSV/JSON)

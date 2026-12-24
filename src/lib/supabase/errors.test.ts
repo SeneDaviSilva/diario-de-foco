@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { formatSupabaseError } from "./errors";
+
+describe("formatSupabaseError", () => {
+  it("explains missing tables for PGRST205 and 42P01", () => {
+    expect(
+      formatSupabaseError(
+        { code: "PGRST205", message: "Could not find the table 'public.subjects'" },
+        "Erro",
+      ),
+    ).toMatch(/01_schema\.sql/i);
+
+    expect(
+      formatSupabaseError(
+        { code: "42P01", message: 'relation "public.tasks" does not exist' },
+        "Erro",
+      ),
+    ).toMatch(/01_schema\.sql/i);
+  });
+
+  it("explains RLS permission errors for 42501", () => {
+    expect(
+      formatSupabaseError(
+        {
+          code: "42501",
+          message: "new row violates row-level security policy for table subjects",
+        },
+        "Erro",
+      ),
+    ).toMatch(/02_rls\.sql/i);
+  });
+
+  it("explains network and auth key errors", () => {
+    expect(
+      formatSupabaseError(new Error("Failed to fetch"), "Erro"),
+    ).toMatch(/conectar ao supabase/i);
+
+    expect(
+      formatSupabaseError({ code: "PGRST301", message: "JWT expired" }, "Erro"),
+    ).toMatch(/sessão ou chave/i);
+  });
+
+  it("includes code and message in fallback for PostgrestError objects", () => {
+    expect(
+      formatSupabaseError(
+        { code: "XX000", message: "Internal error" },
+        "Falha ao salvar",
+      ),
+    ).toBe("Falha ao salvar (XX000: Internal error)");
+  });
+
+  it("returns plain fallback for unknown values", () => {
+    expect(formatSupabaseError(null, "Falha genérica")).toBe("Falha genérica");
+  });
+});

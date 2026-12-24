@@ -5,6 +5,9 @@
 -- Execute em ordem: 01_schema.sql -> 02_rls.sql -> 03_indexes_and_triggers.sql
 -- ============================================================================
 
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.subjects, public.tasks, public.study_sessions, public.user_settings to authenticated;
+
 alter table public.subjects enable row level security;
 alter table public.tasks enable row level security;
 alter table public.study_sessions enable row level security;
