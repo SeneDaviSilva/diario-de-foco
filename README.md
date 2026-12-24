@@ -1,36 +1,57 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Diário de Foco
 
-## Getting Started
+Um web app (PWA) de diário de estudos com Pomodoro, organização de matérias e tarefas e acompanhamento de progresso — pensado para ser calmo, rápido e intuitivo tanto no desktop quanto no celular.
 
-First, run the development server:
+## Stack
 
-```bash
+- **Next.js (App Router)** + **TypeScript**
+- **Tailwind CSS v4** + componentes estilo **shadcn/ui (Radix)** + **lucide-react**
+- **next-themes** (tema claro/escuro/sistema)
+- **Supabase** (Auth + Postgres com RLS — integração na Fase 2)
+- **Zod + React Hook Form** (validação e formulários)
+- **Recharts** (gráficos do dashboard)
+- **Vitest** + **Testing Library** (testes automatizados)
+
+## Pré-requisitos (Windows)
+
+- **Node.js** 20+ (recomendado LTS)
+- **npm**
+
+## Como rodar localmente
+
+```powershell
+cd C:\Projects\diario-de-foco
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abra [http://localhost:3000](http://localhost:3000) no navegador.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Comandos úteis
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `npm run dev` — inicia o servidor de desenvolvimento
+- `npm test` — executa a suíte de testes unitários e de componentes (Vitest)
+- `npm run test:watch` — executa os testes em modo observação
+- `npm run lint` — verifica regras de ESLint
+- `npm run build` — gera o build de produção e valida tipos TypeScript
 
-## Learn More
+## Variáveis de ambiente
 
-To learn more about Next.js, take a look at the following resources:
+Copie `.env.example` para `.env.local` e preencha com as credenciais do seu projeto Supabase (a partir da Fase 2):
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```env
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+> Nunca versione o arquivo `.env.local` nem exponha chaves privadas no código.
 
-## Deploy on Vercel
+## Fases de desenvolvimento
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. **Projeto, design system, layout e navegação** *(concluída)*
+2. Autenticação e banco de dados (scripts SQL prontos para o SQL Editor do Supabase)
+3. Matérias e tarefas (lista + Kanban)
+4. Pomodoro e cronômetro livre (baseado em timestamps)
+5. Diário de estudos
+6. Dashboard e configurações (gráficos, streak, heatmap e exportação CSV/JSON)
+7. PWA, acessibilidade e polimento
