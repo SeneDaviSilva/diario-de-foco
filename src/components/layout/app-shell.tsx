@@ -8,6 +8,7 @@ import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { AccountSidebarFooter } from "@/features/auth/components/account-sidebar-footer";
+import { ActiveTimerPill } from "@/features/timer/components/active-timer-pill";
 import { cn } from "@/lib/utils";
 import {
   isRouteActive,
@@ -63,13 +64,14 @@ export function AppShell({ children }: AppShellProps) {
           <BrandMark />
         </div>
 
-        <div className="px-4 pb-4">
+        <div className="space-y-2 px-4 pb-4">
           <Button asChild variant="focus" className="w-full justify-center">
             <Link href="/foco">
               <Play className="size-4 fill-current" aria-hidden="true" />
               Começar a focar
             </Link>
           </Button>
+          <ActiveTimerPill />
         </div>
 
         <nav className="flex-1 space-y-1 px-3 py-1">
@@ -131,9 +133,10 @@ export function AppShell({ children }: AppShellProps) {
       </aside>
 
       {/* Mobile Header */}
-      <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-card/90 px-4 backdrop-blur-xs md:hidden">
+      <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-border bg-card/90 px-4 backdrop-blur-xs md:hidden">
         <BrandMark />
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
+          <ActiveTimerPill compact />
           <ThemeToggle />
           <Button asChild variant="ghost" size="icon-sm">
             <Link
