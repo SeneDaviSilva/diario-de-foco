@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Play, Settings, Timer } from "lucide-react";
+import { OfflineBanner } from "@/components/shared/offline-banner";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -158,6 +159,7 @@ export function AppShell({ children }: AppShellProps) {
           tabIndex={-1}
           className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-28 sm:px-6 md:px-8 md:py-10"
         >
+          <OfflineBanner />
           {children}
         </main>
       </div>

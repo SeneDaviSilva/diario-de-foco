@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sem conexão — Diário de Foco</title>
+    <style>
+      :root {
+        --bg: #faf8f4;
+        --card: #ffffff;
+        --fg: #1e2230;
+        --muted: #575d6e;
+        --border: #e5dfd3;
+        --accent: #c83e29;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #14161c;
+          --card: #1b1e27;
+          --fg: #ecebe6;
+          --muted: #a2a8b8;
+          --border: #2a2f3e;
+          --accent: #d44731;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: Inter, system-ui, -apple-system, sans-serif;
+      }
+      main {
+        width: 100%;
+        max-width: 420px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 32px 24px;
+        text-align: center;
+      }
+      img {
+        width: 64px;
+        height: 64px;
+        margin-bottom: 16px;
+        border-radius: 16px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 22px;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 0 0 24px;
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--muted);
+      }
+      button {
+        appearance: none;
+        border: 0;
+        border-radius: 12px;
+        background: var(--accent);
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 600;
+        padding: 12px 20px;
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/icon-192.png" alt="Ícone do Diário de Foco" />
+      <h1>Você está sem conexão</h1>
+      <p>
+        Não foi possível carregar esta página agora. Seu progresso de foco já
+        registrado fica seguro neste aparelho e será sincronizado assim que a
+        internet voltar.
+      </p>
+      <button type="button" onclick="window.location.reload()">
+        Tentar novamente
+      </button>
+    </main>
+  </body>
+</html>

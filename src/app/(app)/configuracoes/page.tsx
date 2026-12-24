@@ -11,6 +11,7 @@ import {
 import { AccountSettingsCard } from "@/features/auth/components/account-settings-card";
 import { AppearanceSettings } from "@/features/settings/components/appearance-settings";
 import { DataExportCard } from "@/features/settings/components/data-export-card";
+import { PwaInstallCard } from "@/features/settings/components/pwa-install-card";
 import { StudyPreferencesCard } from "@/features/settings/components/study-preferences-card";
 
 export const metadata: Metadata = {
@@ -41,6 +42,8 @@ export default function SettingsPage() {
           <AppearanceSettings />
         </CardContent>
       </Card>
+
+      <PwaInstallCard />
 
       <DataExportCard />
 
