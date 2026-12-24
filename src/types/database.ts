@@ -1,0 +1,240 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
+
+export type TaskPriority = "low" | "medium" | "high";
+export type TaskStatus = "pending" | "in_progress" | "completed";
+export type SessionType = "pomodoro" | "stopwatch" | "manual";
+export type ThemePreference = "system" | "light" | "dark";
+
+export interface Database {
+  public: {
+    Tables: {
+      subjects: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          color: string;
+          icon: string;
+          weekly_goal_minutes: number;
+          archived: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          name: string;
+          color?: string;
+          icon?: string;
+          weekly_goal_minutes?: number;
+          archived?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          name?: string;
+          color?: string;
+          icon?: string;
+          weekly_goal_minutes?: number;
+          archived?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      tasks: {
+        Row: {
+          id: string;
+          user_id: string;
+          subject_id: string;
+          title: string;
+          description: string | null;
+          priority: TaskPriority;
+          status: TaskStatus;
+          due_date: string | null;
+          estimated_pomodoros: number;
+          position: number;
+          completed_at: string | null;
+          deleted_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          subject_id: string;
+          title: string;
+          description?: string | null;
+          priority?: TaskPriority;
+          status?: TaskStatus;
+          due_date?: string | null;
+          estimated_pomodoros?: number;
+          position?: number;
+          completed_at?: string | null;
+          deleted_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          subject_id?: string;
+          title?: string;
+          description?: string | null;
+          priority?: TaskPriority;
+          status?: TaskStatus;
+          due_date?: string | null;
+          estimated_pomodoros?: number;
+          position?: number;
+          completed_at?: string | null;
+          deleted_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "tasks_subject_id_fkey";
+            columns: ["subject_id"];
+            isOneToOne: false;
+            referencedRelation: "subjects";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      study_sessions: {
+        Row: {
+          id: string;
+          user_id: string;
+          client_id: string | null;
+          subject_id: string;
+          task_id: string | null;
+          session_type: SessionType;
+          started_at: string;
+          ended_at: string;
+          duration_seconds: number;
+          notes: string | null;
+          difficulties: string | null;
+          focus_rating: number | null;
+          deleted_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          client_id?: string | null;
+          subject_id: string;
+          task_id?: string | null;
+          session_type: SessionType;
+          started_at: string;
+          ended_at: string;
+          duration_seconds: number;
+          notes?: string | null;
+          difficulties?: string | null;
+          focus_rating?: number | null;
+          deleted_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          client_id?: string | null;
+          subject_id?: string;
+          task_id?: string | null;
+          session_type?: SessionType;
+          started_at?: string;
+          ended_at?: string;
+          duration_seconds?: number;
+          notes?: string | null;
+          difficulties?: string | null;
+          focus_rating?: number | null;
+          deleted_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "study_sessions_subject_id_fkey";
+            columns: ["subject_id"];
+            isOneToOne: false;
+            referencedRelation: "subjects";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "study_sessions_task_id_fkey";
+            columns: ["task_id"];
+            isOneToOne: false;
+            referencedRelation: "tasks";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      user_settings: {
+        Row: {
+          user_id: string;
+          focus_minutes: number;
+          short_break_minutes: number;
+          long_break_minutes: number;
+          cycles_before_long_break: number;
+          auto_start_break: boolean;
+          auto_start_focus: boolean;
+          daily_goal_minutes: number;
+          sound_enabled: boolean;
+          notifications_enabled: boolean;
+          theme: ThemePreference;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          focus_minutes?: number;
+          short_break_minutes?: number;
+          long_break_minutes?: number;
+          cycles_before_long_break?: number;
+          auto_start_break?: boolean;
+          auto_start_focus?: boolean;
+          daily_goal_minutes?: number;
+          sound_enabled?: boolean;
+          notifications_enabled?: boolean;
+          theme?: ThemePreference;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          focus_minutes?: number;
+          short_break_minutes?: number;
+          long_break_minutes?: number;
+          cycles_before_long_break?: number;
+          auto_start_break?: boolean;
+          auto_start_focus?: boolean;
+          daily_goal_minutes?: number;
+          sound_enabled?: boolean;
+          notifications_enabled?: boolean;
+          theme?: ThemePreference;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+    };
+    Views: Record<string, never>;
+    Functions: Record<string, never>;
+    Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
+  };
+}
+
+export type Subject = Database["public"]["Tables"]["subjects"]["Row"];
+export type Task = Database["public"]["Tables"]["tasks"]["Row"];
+export type StudySession = Database["public"]["Tables"]["study_sessions"]["Row"];
+export type UserSettings = Database["public"]["Tables"]["user_settings"]["Row"];

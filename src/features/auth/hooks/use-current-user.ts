@@ -1,0 +1,70 @@
+"use client";
+
+import * as React from "react";
+import type { User } from "@supabase/supabase-js";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+
+interface UseCurrentUserResult {
+  user: User | null;
+  loading: boolean;
+  configured: boolean;
+  signOut: () => Promise<void>;
+}
+
+export function useCurrentUser(): UseCurrentUserResult {
+  const configured = isSupabaseConfigured();
+  const [user, setUser] = React.useState<User | null>(null);
+  const [loading, setLoading] = React.useState<boolean>(configured);
+
+  React.useEffect(() => {
+    if (!configured) {
+      return;
+    }
+
+    const supabase = createClient();
+    let active = true;
+
+    supabase.auth
+      .getUser()
+      .then(({ data }) => {
+        if (!active) return;
+        setUser(data.user ?? null);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setUser(null);
+        setLoading(false);
+      });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      setUser(session?.user ?? null);
+      setLoading(false);
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [configured]);
+
+  const signOut = React.useCallback(async () => {
+    if (!configured) {
+      return;
+    }
+
+    const supabase = createClient();
+    await supabase.auth.signOut();
+  }, [configured]);
+
+  return {
+    user,
+    loading,
+    configured,
+    signOut,
+  };
+}

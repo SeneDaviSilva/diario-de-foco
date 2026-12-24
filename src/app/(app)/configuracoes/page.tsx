@@ -9,6 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { AccountSettingsCard } from "@/features/auth/components/account-settings-card";
 import { AppearanceSettings } from "@/features/settings/components/appearance-settings";
 
 export const metadata: Metadata = {
@@ -67,6 +68,8 @@ export default function SettingsPage() {
           <AppearanceSettings />
         </CardContent>
       </Card>
+
+      <AccountSettingsCard />
 
       <section aria-label="Próximas seções de configuração" className="grid gap-4 md:grid-cols-2">
         {UPCOMING_SECTIONS.map((section) => {

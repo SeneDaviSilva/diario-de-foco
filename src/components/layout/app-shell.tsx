@@ -7,6 +7,7 @@ import { Play, Settings, Timer } from "lucide-react";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { AccountSidebarFooter } from "@/features/auth/components/account-sidebar-footer";
 import { cn } from "@/lib/utils";
 import {
   isRouteActive,
@@ -125,6 +126,7 @@ export function AppShell({ children }: AppShellProps) {
             </Link>
             <ThemeToggle showLabel />
           </div>
+          <AccountSidebarFooter />
         </div>
       </aside>
 

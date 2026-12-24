@@ -7,7 +7,7 @@ Um web app (PWA) de diário de estudos com Pomodoro, organização de matérias 
 - **Next.js (App Router)** + **TypeScript**
 - **Tailwind CSS v4** + componentes estilo **shadcn/ui (Radix)** + **lucide-react**
 - **next-themes** (tema claro/escuro/sistema)
-- **Supabase** (Auth + Postgres com RLS — integração na Fase 2)
+- **Supabase** (Auth + Postgres com RLS)
 - **Zod + React Hook Form** (validação e formulários)
 - **Recharts** (gráficos do dashboard)
 - **Vitest** + **Testing Library** (testes automatizados)
@@ -46,10 +46,23 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=
 
 > Nunca versione o arquivo `.env.local` nem exponha chaves privadas no código.
 
+## Banco de dados (Supabase SQL Editor)
+
+Execute os scripts em `supabase/sql/` **nesta ordem exata** pelo SQL Editor do Supabase (todos são idempotentes):
+
+1. `supabase/sql/01_schema.sql` — cria `subjects`, `tasks`, `study_sessions` e `user_settings`.
+2. `supabase/sql/02_rls.sql` — habilita Row Level Security (RLS) e políticas por usuário.
+3. `supabase/sql/03_indexes_and_triggers.sql` — cria índices, unicidade de idempotência (`client_id`), `updated_at` e trigger para criar `user_settings` automaticamente no cadastro.
+
+No painel do Supabase em **Authentication → URL Configuration**, configure:
+
+- **Site URL:** `http://localhost:3000`
+- **Redirect URLs:** `http://localhost:3000/auth/callback`
+
 ## Fases de desenvolvimento
 
 1. **Projeto, design system, layout e navegação** *(concluída)*
-2. Autenticação e banco de dados (scripts SQL prontos para o SQL Editor do Supabase)
+2. **Autenticação e banco de dados** *(concluída)*
 3. Matérias e tarefas (lista + Kanban)
 4. Pomodoro e cronômetro livre (baseado em timestamps)
 5. Diário de estudos

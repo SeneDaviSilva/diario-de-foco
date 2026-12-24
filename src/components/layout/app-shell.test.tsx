@@ -6,6 +6,10 @@ const usePathnameMock = vi.fn<() => string>();
 
 vi.mock("next/navigation", () => ({
   usePathname: () => usePathnameMock(),
+  useRouter: () => ({
+    push: vi.fn(),
+    refresh: vi.fn(),
+  }),
 }));
 
 vi.mock("next-themes", () => ({
@@ -13,6 +17,15 @@ vi.mock("next-themes", () => ({
     theme: "light",
     resolvedTheme: "light",
     setTheme: vi.fn(),
+  }),
+}));
+
+vi.mock("@/features/auth/hooks/use-current-user", () => ({
+  useCurrentUser: () => ({
+    user: null,
+    loading: false,
+    configured: false,
+    signOut: vi.fn(),
   }),
 }));
 
