@@ -1,14 +1,17 @@
 "use client";
 
 import * as React from "react";
+import { bindGlobalInstallListeners } from "@/lib/pwa-install-store";
 
 export function PwaRegister() {
   React.useEffect(() => {
-    if (
-      typeof window === "undefined" ||
-      !("serviceWorker" in navigator) ||
-      process.env.NODE_ENV === "test"
-    ) {
+    if (typeof window === "undefined" || process.env.NODE_ENV === "test") {
+      return;
+    }
+
+    bindGlobalInstallListeners();
+
+    if (!("serviceWorker" in navigator)) {
       return;
     }
 

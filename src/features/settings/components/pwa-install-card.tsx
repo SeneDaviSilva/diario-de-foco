@@ -12,11 +12,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
+import {
+  clearInstallPrompt,
+  getInstallPromptServerSnapshot,
+  getInstallPromptSnapshot,
+  subscribeInstallPrompt,
+} from "@/lib/pwa-install-store";
 
 function subscribeDisplayMode(callback: () => void): () => void {
   if (typeof window === "undefined" || !window.matchMedia) {
@@ -46,28 +47,20 @@ export function PwaInstallCard() {
     getStandaloneSnapshot,
     () => false,
   );
-  const [deferredPrompt, setDeferredPrompt] =
-    React.useState<BeforeInstallPromptEvent | null>(null);
+  const deferredPrompt = React.useSyncExternalStore(
+    subscribeInstallPrompt,
+    getInstallPromptSnapshot,
+    getInstallPromptServerSnapshot,
+  );
 
   React.useEffect(() => {
-    const handleBeforeInstallPrompt = (event: Event) => {
-      event.preventDefault();
-      setDeferredPrompt(event as BeforeInstallPromptEvent);
-    };
-
     const handleAppInstalled = () => {
-      setDeferredPrompt(null);
+      clearInstallPrompt();
       toast.success("Diário de Foco instalado no seu dispositivo!");
     };
 
-    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     window.addEventListener("appinstalled", handleAppInstalled);
-
     return () => {
-      window.removeEventListener(
-        "beforeinstallprompt",
-        handleBeforeInstallPrompt,
-      );
       window.removeEventListener("appinstalled", handleAppInstalled);
     };
   }, []);
@@ -77,7 +70,7 @@ export function PwaInstallCard() {
     await deferredPrompt.prompt();
     const choice = await deferredPrompt.userChoice;
     if (choice.outcome === "accepted") {
-      setDeferredPrompt(null);
+      clearInstallPrompt();
     }
   };
 
@@ -114,8 +107,8 @@ export function PwaInstallCard() {
         ) : (
           <ul className="space-y-1.5 text-sm text-muted-foreground">
             <li>
-              <strong className="font-medium text-foreground">PC (Chrome/Edge):</strong>{" "}
-              clique no ícone de instalar na barra de endereços (ou menu ⋮ → Instalar aplicativo).
+              <strong className="font-medium text-foreground">PC (Chrome/Edge/Brave):</strong>{" "}
+              clique no ícone de instalar na barra de endereços (ou menu ⋮ / ≡ → Instalar aplicativo).
             </li>
             <li>
               <strong className="font-medium text-foreground">Android (Chrome):</strong>{" "}
