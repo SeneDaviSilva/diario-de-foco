@@ -1,7 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { Download, FileJson, FileSpreadsheet, Loader2 } from "lucide-react";
+import {
+  Download,
+  FileJson,
+  FileSpreadsheet,
+  FileText,
+  Loader2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,12 +29,15 @@ import {
   buildSessionsCsv,
   triggerFileDownload,
 } from "../domain/exporters";
+import { buildObsidianAllDaysMarkdown } from "../domain/obsidian-exporter";
 import { getFullUserSettings } from "../services/settings-service";
 
 export function DataExportCard() {
-  const [exporting, setExporting] = React.useState<"csv" | "json" | null>(null);
+  const [exporting, setExporting] = React.useState<
+    "csv" | "json" | "obsidian" | null
+  >(null);
 
-  const handleExport = async (format: "csv" | "json") => {
+  const handleExport = async (format: "csv" | "json" | "obsidian") => {
     if (!isSupabaseConfigured()) {
       toast.error("Configure o Supabase para exportar seus dados.");
       return;
@@ -65,6 +74,23 @@ export function DataExportCard() {
           "text/csv;charset=utf-8;",
         );
         toast.success(`CSV exportado com ${sessions.length} sessões.`);
+      } else if (format === "obsidian") {
+        const subjectMap = new Map(subjects.map((item) => [item.id, item]));
+        const taskMap = new Map(tasks.map((item) => [item.id, item]));
+        const markdown = buildObsidianAllDaysMarkdown({
+          sessions,
+          subjectMap,
+          taskMap,
+          exportedAt: new Date().toISOString(),
+        });
+        triggerFileDownload(
+          markdown,
+          `diario-de-foco-obsidian-${todayKey}.md`,
+          "text/markdown;charset=utf-8;",
+        );
+        toast.success(
+          "Markdown compatível com Obsidian exportado com sucesso!",
+        );
       } else {
         const json = buildBackupJson({
           exportedAt: new Date().toISOString(),
@@ -98,7 +124,7 @@ export function DataExportCard() {
           Exportação de dados
         </CardTitle>
         <CardDescription>
-          Baixe seu histórico de sessões em CSV (compatível com Excel e Planilhas) ou um backup completo em JSON.
+          Baixe seu histórico em CSV (Excel), JSON (backup completo) ou Markdown pronto para o seu cofre do Obsidian.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap gap-3">
@@ -114,6 +140,20 @@ export function DataExportCard() {
             <FileSpreadsheet className="size-4" aria-hidden="true" />
           )}
           Exportar sessões (CSV)
+        </Button>
+
+        <Button
+          type="button"
+          variant="outline"
+          disabled={exporting !== null}
+          onClick={() => void handleExport("obsidian")}
+        >
+          {exporting === "obsidian" ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <FileText className="size-4" aria-hidden="true" />
+          )}
+          Exportar para Obsidian (.md)
         </Button>
 
         <Button

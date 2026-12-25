@@ -4,16 +4,20 @@ import * as React from "react";
 import Link from "next/link";
 import {
   BookOpen,
+  Download,
   NotebookPen,
   Play,
   Plus,
   RefreshCw,
 } from "lucide-react";
+import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { triggerFileDownload } from "@/features/settings/domain/exporters";
+import { buildObsidianDayNote } from "@/features/settings/domain/obsidian-exporter";
 import { formatDuration } from "@/lib/utils";
 import type { StudySession } from "@/types/database";
 import {
@@ -218,18 +222,45 @@ export function JournalView() {
                   aria-label={group.label}
                   className="space-y-4"
                 >
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/80 pb-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 pb-2">
                     <h2 className="font-heading text-lg font-semibold text-foreground">
                       {group.label}
                     </h2>
-                    <p className="font-timer text-xs font-medium text-muted-foreground">
-                      {group.sessions.length}{" "}
-                      {group.sessions.length === 1 ? "sessão" : "sessões"} ·{" "}
-                      <span className="font-semibold text-foreground">
-                        {formatDuration(Math.floor(group.totalSeconds / 60))}
-                      </span>{" "}
-                      focados
-                    </p>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <p className="font-timer text-xs font-medium text-muted-foreground">
+                        {group.sessions.length}{" "}
+                        {group.sessions.length === 1 ? "sessão" : "sessões"} ·{" "}
+                        <span className="font-semibold text-foreground">
+                          {formatDuration(Math.floor(group.totalSeconds / 60))}
+                        </span>{" "}
+                        focados
+                      </p>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Exportar ${group.dateKey} para Obsidian (.md)`}
+                        onClick={() => {
+                          const markdown = buildObsidianDayNote({
+                            dateKey: group.dateKey,
+                            sessions: group.sessions,
+                            subjectMap,
+                            taskMap,
+                          });
+                          triggerFileDownload(
+                            markdown,
+                            `${group.dateKey}.md`,
+                            "text/markdown;charset=utf-8;",
+                          );
+                          toast.success(
+                            `Nota ${group.dateKey}.md exportada! Salve em 03_Diario_de_Foco/ no Obsidian.`,
+                          );
+                        }}
+                      >
+                        <Download className="size-3.5" aria-hidden="true" />
+                        Obsidian (.md)
+                      </Button>
+                    </div>
                   </div>
 
                   <div className="relative space-y-3 before:absolute before:bottom-5 before:left-[5px] before:top-5 before:w-px before:bg-border">

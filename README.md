@@ -9,7 +9,7 @@ Um web app (**PWA instalável no PC e no celular**) de diário de estudos com Po
 - **Pomodoro & Cronômetro livre:** motor puro baseado em timestamps (preciso em segundo plano, ao recarregar ou fechar e reabrir o app), pausa/retomada acumuladas, ciclos até pausa longa, som (Web Audio API), notificações do navegador, tempo no título da aba, atalho **`Espaço`**, modo foco em tela cheia e salvamento idempotente (`client_id`).
 - **Diário:** modal opcional pós-foco (*O que estudei?*, *Dificuldades*, nota de foco 1–5), linha do tempo agrupada por dia no fuso local, busca sem acentos, filtros, lançamento/edição manual e exclusão com **"Desfazer"**.
 - **Dashboard:** KPIs (hoje, semana seg–dom, mês), botão grande **"Começar a focar"** / timer ao vivo, gráfico de horas por dia (7/14/30d), distribuição por matéria, progresso da meta diária e metas semanais, streak + recorde, mapa de calor anual, concluídas × pendentes, próximos prazos e atrasadas.
-- **Configurações & Exportação:** durações, auto-iniciar, meta diária, som/notificações, tema claro/escuro/sistema, instalação PWA e exportação em **CSV** (UTF-8 BOM para Excel) e **JSON**.
+- **Configurações & Exportação:** durações, auto-iniciar, meta diária, som/notificações, tema claro/escuro/sistema, instalação PWA e exportação em **CSV** (UTF-8 BOM para Excel), **JSON** e **Markdown (.md) compatível com Obsidian** (por dia no Diário ou histórico completo em Configurações).
 - **PWA & Offline:** manifest com atalhos, ícones instaláveis (`192`, `512` e `maskable`), Service Worker (`sw.js`) com fallback offline (`/offline.html`), aviso discreto de conexão perdida e fila local de reenvio automático para sessões concluídas sem internet.
 
 ## Regras de negócio
