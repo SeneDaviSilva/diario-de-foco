@@ -22,6 +22,7 @@ import { cn, formatDuration } from "@/lib/utils";
 import type { Subject, SubjectGroup } from "@/types/database";
 import { groupSubjectsByGroup } from "../domain/subject-helpers";
 import { useSubjects } from "../hooks/use-subjects";
+import { DeleteSubjectDialog } from "./delete-subject-dialog";
 import { SubjectCard } from "./subject-card";
 import { SubjectFormDialog } from "./subject-form-dialog";
 import { SubjectGroupDialog } from "./subject-group-dialog";
@@ -38,6 +39,7 @@ export function SubjectsView() {
     refetch,
     create,
     update,
+    remove,
     toggleArchive,
     createGroup,
     renameGroup,
@@ -48,6 +50,9 @@ export function SubjectsView() {
   const [tab, setTab] = React.useState<SubjectTab>("active");
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editingSubject, setEditingSubject] = React.useState<Subject | null>(
+    null,
+  );
+  const [deletingSubject, setDeletingSubject] = React.useState<Subject | null>(
     null,
   );
   const [defaultGroupId, setDefaultGroupId] = React.useState<string | null>(
@@ -226,6 +231,7 @@ export function SubjectsView() {
                     : undefined
                 }
                 onEdit={openEditSubject}
+                onDelete={setDeletingSubject}
                 onToggleArchive={(target) => void toggleArchive(target)}
                 onMoveToGroup={(target, groupId) =>
                   void moveSubjectToGroup(target, groupId)
@@ -268,6 +274,7 @@ export function SubjectsView() {
               subject={subject}
               groups={groups}
               onEdit={openEditSubject}
+              onDelete={setDeletingSubject}
               onToggleArchive={(target) => void toggleArchive(target)}
               onMoveToGroup={(target, groupId) =>
                 void moveSubjectToGroup(target, groupId)
@@ -382,6 +389,7 @@ export function SubjectsView() {
                           subject={subject}
                           groups={groups}
                           onEdit={openEditSubject}
+                          onDelete={setDeletingSubject}
                           onToggleArchive={(target) =>
                             void toggleArchive(target)
                           }
@@ -421,6 +429,7 @@ export function SubjectsView() {
                     subject={subject}
                     groups={groups}
                     onEdit={openEditSubject}
+                    onDelete={setDeletingSubject}
                     onToggleArchive={(target) => void toggleArchive(target)}
                     onMoveToGroup={(target, groupId) =>
                       void moveSubjectToGroup(target, groupId)
@@ -463,6 +472,15 @@ export function SubjectsView() {
         onRename={async (groupId, name) => {
           await renameGroup(groupId, name);
         }}
+      />
+
+      <DeleteSubjectDialog
+        subject={deletingSubject}
+        onOpenChange={(open) => {
+          if (!open) setDeletingSubject(null);
+        }}
+        onArchive={(target) => void toggleArchive(target)}
+        onConfirmDelete={remove}
       />
     </div>
   );

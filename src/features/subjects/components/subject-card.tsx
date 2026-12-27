@@ -9,6 +9,7 @@ import {
   FolderInput,
   FolderPlus,
   Pencil,
+  Trash2,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ interface SubjectCardProps {
   groups: SubjectGroup[];
   groupName?: string;
   onEdit: (subject: Subject) => void;
+  onDelete: (subject: Subject) => void;
   onToggleArchive: (subject: Subject) => void;
   onMoveToGroup: (subject: Subject, groupId: string | null) => void;
   onCreateGroupForSubject?: (subject: Subject) => void;
@@ -41,6 +43,7 @@ export function SubjectCard({
   groups,
   groupName,
   onEdit,
+  onDelete,
   onToggleArchive,
   onMoveToGroup,
   onCreateGroupForSubject,
@@ -182,6 +185,17 @@ export function SubjectCard({
             ) : (
               <Archive className="size-4" aria-hidden="true" />
             )}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => onDelete(subject)}
+            aria-label={`Excluir ${subject.name}`}
+            title="Excluir"
+            className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+          >
+            <Trash2 className="size-4" aria-hidden="true" />
           </Button>
         </div>
       </CardFooter>

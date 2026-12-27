@@ -11,6 +11,7 @@ import type { SubjectFormInput } from "../schemas";
 import {
   createSubject,
   createSubjectGroup,
+  deleteSubject,
   deleteSubjectGroup,
   listSubjectGroups,
   listSubjects,
@@ -322,6 +323,16 @@ export function useSubjects() {
     [groups, subjects],
   );
 
+  const remove = React.useCallback(
+    async (subject: Subject, options?: { deleteSessions?: boolean }) => {
+      const supabase = createClient();
+      await deleteSubject(supabase, subject.id, options);
+      setSubjects((prev) => prev.filter((item) => item.id !== subject.id));
+      toast.success(`Matéria "${subject.name}" excluída.`);
+    },
+    [],
+  );
+
   const activeSubjects = React.useMemo(
     () => subjects.filter((item) => !item.archived),
     [subjects],
@@ -341,6 +352,7 @@ export function useSubjects() {
     refetch: fetchAll,
     create,
     update,
+    remove,
     toggleArchive,
     createGroup,
     renameGroup,

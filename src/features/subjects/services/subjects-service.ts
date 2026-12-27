@@ -190,3 +190,75 @@ export async function deleteSubjectGroup(
     throw error;
   }
 }
+
+export interface SubjectUsageCounts {
+  activeTasksCount: number;
+  activeSessionsCount: number;
+}
+
+export async function getSubjectUsageCounts(
+  supabase: Client,
+  subjectId: string,
+): Promise<SubjectUsageCounts> {
+  const [tasksResult, sessionsResult] = await Promise.all([
+    supabase
+      .from("tasks")
+      .select("id", { count: "exact", head: true })
+      .eq("subject_id", subjectId)
+      .is("deleted_at", null),
+    supabase
+      .from("study_sessions")
+      .select("id", { count: "exact", head: true })
+      .eq("subject_id", subjectId)
+      .is("deleted_at", null),
+  ]);
+
+  if (tasksResult.error) {
+    throw tasksResult.error;
+  }
+  if (sessionsResult.error) {
+    throw sessionsResult.error;
+  }
+
+  return {
+    activeTasksCount: tasksResult.count ?? 0,
+    activeSessionsCount: sessionsResult.count ?? 0,
+  };
+}
+
+export async function deleteSubject(
+  supabase: Client,
+  subjectId: string,
+  options?: { deleteSessions?: boolean },
+): Promise<void> {
+  if (options?.deleteSessions) {
+    const { error: sessionsError } = await supabase
+      .from("study_sessions")
+      .delete()
+      .eq("subject_id", subjectId);
+
+    if (sessionsError) {
+      throw sessionsError;
+    }
+  } else {
+    // Limpa eventuais sessões já na lixeira (soft-delete) para não travar a FK RESTRICT
+    const { error: trashedSessionsError } = await supabase
+      .from("study_sessions")
+      .delete()
+      .eq("subject_id", subjectId)
+      .not("deleted_at", "is", null);
+
+    if (trashedSessionsError) {
+      throw trashedSessionsError;
+    }
+  }
+
+  const { error } = await supabase
+    .from("subjects")
+    .delete()
+    .eq("id", subjectId);
+
+  if (error) {
+    throw error;
+  }
+}
