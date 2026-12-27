@@ -10,6 +10,7 @@ import {
   ExternalLink,
   FolderInput,
   FolderPlus,
+  GripVertical,
   Pencil,
   Trash2,
 } from "lucide-react";
@@ -47,6 +48,10 @@ interface SubjectCardProps {
   onToggleArchive: (subject: Subject) => void;
   onMoveToGroup: (subject: Subject, groupId: string | null) => void;
   onCreateGroupForSubject?: (subject: Subject) => void;
+  dragHandleProps?: React.HTMLAttributes<HTMLElement>;
+  showDragHandle?: boolean;
+  isDragging?: boolean;
+  isOverlay?: boolean;
 }
 
 export function SubjectCard({
@@ -58,6 +63,10 @@ export function SubjectCard({
   onToggleArchive,
   onMoveToGroup,
   onCreateGroupForSubject,
+  dragHandleProps,
+  showDragHandle = false,
+  isDragging = false,
+  isOverlay = false,
 }: SubjectCardProps) {
   const vaultName = React.useSyncExternalStore(
     subscribeObsidianVaultChange,
@@ -69,45 +78,69 @@ export function SubjectCard({
     getSubjectMocPaths(subject.name).mocPath,
   );
 
+  const draggable = showDragHandle || isOverlay;
+
   return (
     <Card
       className={cn(
-        "relative flex flex-col overflow-hidden transition-shadow hover:shadow-md",
+        "relative flex h-full flex-col overflow-hidden transition-shadow hover:shadow-md",
         subject.archived && "opacity-80",
+        isDragging && "opacity-40",
+        isOverlay && "rotate-1 shadow-xl ring-2 ring-focus-strong/30",
       )}
     >
       <div
-        className="h-1.5 w-full"
+        className="h-1.5 w-full shrink-0"
         style={{ backgroundColor: subject.color }}
         aria-hidden="true"
       />
-      <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0 pb-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <SubjectIcon icon={subject.icon} color={subject.color} size="md" />
-          <div className="min-w-0">
-            <h3 className="truncate font-heading text-base font-semibold text-foreground">
-              {subject.name}
-            </h3>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {formatWeeklyGoal(subject.weekly_goal_minutes)}
-            </p>
-          </div>
-        </div>
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          {subject.archived ? <Badge variant="outline">Arquivada</Badge> : null}
-          {subject.archived && groupName ? (
-            <span className="text-[11px] text-muted-foreground">
-              {groupName}
-            </span>
-          ) : null}
-        </div>
-      </CardHeader>
 
-      <CardContent className="flex-1 pb-4">
-        <p className="text-xs text-muted-foreground">
-          O progresso semanal desta matéria aparece no Dashboard após registrar sessões de foco.
-        </p>
-      </CardContent>
+      <div
+        className={cn(
+          "flex flex-1 flex-col rounded-t-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          draggable && "cursor-grab touch-none select-none active:cursor-grabbing",
+        )}
+        {...(showDragHandle && dragHandleProps ? dragHandleProps : {})}
+        aria-label={
+          showDragHandle
+            ? `Arrastar ${subject.name} para reordenar ou mover de grupo`
+            : undefined
+        }
+      >
+        <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 pb-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {draggable ? (
+              <GripVertical
+                className="-ml-1.5 size-4 shrink-0 text-muted-foreground/70"
+                aria-hidden="true"
+              />
+            ) : null}
+            <SubjectIcon icon={subject.icon} color={subject.color} size="md" />
+            <div className="min-w-0">
+              <h3 className="truncate font-heading text-base font-semibold text-foreground">
+                {subject.name}
+              </h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {formatWeeklyGoal(subject.weekly_goal_minutes)}
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            {subject.archived ? <Badge variant="outline">Arquivada</Badge> : null}
+            {subject.archived && groupName ? (
+              <span className="text-[11px] text-muted-foreground">
+                {groupName}
+              </span>
+            ) : null}
+          </div>
+        </CardHeader>
+
+        <CardContent className="flex-1 pb-4">
+          <p className="text-xs text-muted-foreground">
+            O progresso semanal desta matéria aparece no Dashboard após registrar sessões de foco.
+          </p>
+        </CardContent>
+      </div>
 
       <CardFooter className="justify-between gap-2 border-t border-border/70 bg-surface-subtle/40 px-5 py-3">
         <Button asChild variant="ghost" size="sm" className="-ml-2">

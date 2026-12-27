@@ -50,6 +50,7 @@ export interface Database {
           color: string;
           icon: string;
           weekly_goal_minutes: number;
+          position: number;
           archived: boolean;
           created_at: string;
           updated_at: string;
@@ -62,6 +63,7 @@ export interface Database {
           color?: string;
           icon?: string;
           weekly_goal_minutes?: number;
+          position?: number;
           archived?: boolean;
           created_at?: string;
           updated_at?: string;
@@ -74,6 +76,7 @@ export interface Database {
           color?: string;
           icon?: string;
           weekly_goal_minutes?: number;
+          position?: number;
           archived?: boolean;
           created_at?: string;
           updated_at?: string;

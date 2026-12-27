@@ -40,6 +40,25 @@ describe("formatSupabaseError", () => {
     ).toMatch(/sessão ou chave/i);
   });
 
+  it("explains missing position column with 05_subject_ordering.sql", () => {
+    expect(
+      formatSupabaseError(
+        { code: "42703", message: 'column subjects.position does not exist' },
+        "Erro",
+      ),
+    ).toMatch(/05_subject_ordering\.sql/i);
+
+    expect(
+      formatSupabaseError(
+        {
+          code: "PGRST204",
+          message: "Could not find the 'position' column of 'subjects'",
+        },
+        "Erro",
+      ),
+    ).toMatch(/05_subject_ordering\.sql/i);
+  });
+
   it("includes code and message in fallback for PostgrestError objects", () => {
     expect(
       formatSupabaseError(

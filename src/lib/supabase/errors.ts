@@ -31,6 +31,13 @@ export function formatSupabaseError(error: unknown, fallback: string): string {
   const normalizedMessage = (message ?? "").toLowerCase();
 
   if (
+    (code === "42703" || code === "PGRST204") &&
+    normalizedMessage.includes("position")
+  ) {
+    return "Ordenação personalizada ainda não habilitada no Supabase. Execute o script supabase/sql/05_subject_ordering.sql no SQL Editor do Supabase.";
+  }
+
+  if (
     code === "42703" ||
     code === "PGRST204" ||
     normalizedMessage.includes("subject_groups") ||

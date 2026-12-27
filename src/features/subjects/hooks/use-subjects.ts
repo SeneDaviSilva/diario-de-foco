@@ -7,9 +7,16 @@ import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { formatSupabaseError } from "@/lib/supabase/errors";
 import type { Subject, SubjectGroup } from "@/types/database";
-import { sortSubjectGroups, sortSubjects } from "../domain/subject-helpers";
+import {
+  computeGroupMove,
+  computeSubjectMove,
+  sortSubjectGroups,
+  sortSubjects,
+} from "../domain/subject-helpers";
 import type { SubjectFormInput } from "../schemas";
 import {
+  applySubjectGroupPositions,
+  applySubjectOrderUpdates,
   createSubject,
   createSubjectGroup,
   deleteSubject,
@@ -18,7 +25,6 @@ import {
   listSubjects,
   renameSubjectGroup,
   setSubjectArchived,
-  setSubjectGroup,
   updateSubject,
 } from "../services/subjects-service";
 
@@ -123,23 +129,31 @@ export function useSubjects() {
     };
   }, [configured]);
 
-  const create = React.useCallback(async (input: SubjectFormInput) => {
-    const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+  const create = React.useCallback(
+    async (input: SubjectFormInput) => {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
 
-    if (!user) {
-      throw new Error("Você precisa estar conectado para criar uma matéria.");
-    }
+      if (!user) {
+        throw new Error("Você precisa estar conectado para criar uma matéria.");
+      }
 
-    const created = await createSubject(supabase, user.id, input);
-    setError(null);
-    setSubjects((prev) => sortSubjects([...prev, created]));
-    toast.success(`Matéria "${created.name}" criada.`);
-    void runBackgroundObsidianSync();
-    return created;
-  }, []);
+      const targetGroupId = input.groupId || null;
+      const nextPosition = subjects.filter(
+        (item) => !item.archived && (item.group_id ?? null) === targetGroupId,
+      ).length;
+
+      const created = await createSubject(supabase, user.id, input, nextPosition);
+      setError(null);
+      setSubjects((prev) => sortSubjects([...prev, created]));
+      toast.success(`Matéria "${created.name}" criada.`);
+      void runBackgroundObsidianSync();
+      return created;
+    },
+    [subjects],
+  );
 
   const update = React.useCallback(async (id: string, input: SubjectFormInput) => {
     const supabase = createClient();
@@ -308,57 +322,94 @@ export function useSubjects() {
     [groups, subjects],
   );
 
-  const moveSubjectToGroup = React.useCallback(
-    async (subject: Subject, targetGroupId: string | null) => {
-      if (subject.group_id === targetGroupId) {
+  const moveAndReorderSubject = React.useCallback(
+    async (
+      activeId: string,
+      targetGroupId: string | null,
+      overSubjectId: string | null = null,
+    ) => {
+      const validGroupIds = new Set(groups.map((group) => group.id));
+      const { nextSubjects, updates, movedAcrossGroups } = computeSubjectMove(
+        subjects,
+        validGroupIds,
+        activeId,
+        targetGroupId,
+        overSubjectId,
+      );
+
+      if (updates.length === 0) {
         return;
       }
 
       const previousSubjects = subjects;
-      setSubjects((prev) =>
-        sortSubjects(
-          prev.map((item) =>
-            item.id === subject.id
-              ? { ...item, group_id: targetGroupId }
-              : item,
-          ),
-        ),
-      );
+      setSubjects(sortSubjects(nextSubjects, "custom"));
 
       try {
         const supabase = createClient();
-        const updated = await setSubjectGroup(
-          supabase,
-          subject.id,
-          targetGroupId,
-        );
-        setSubjects((prev) =>
-          sortSubjects(
-            prev.map((item) => (item.id === subject.id ? updated : item)),
-          ),
-        );
+        await applySubjectOrderUpdates(supabase, updates);
 
-        const targetGroupName = targetGroupId
-          ? groups.find((g) => g.id === targetGroupId)?.name
-          : null;
-        toast.success(
-          targetGroupName
-            ? `"${subject.name}" movida para "${targetGroupName}".`
-            : `"${subject.name}" movida para "Sem grupo".`,
-        );
-        void runBackgroundObsidianSync();
+        if (movedAcrossGroups) {
+          const subject = subjects.find((item) => item.id === activeId);
+          const normalizedTarget =
+            targetGroupId && validGroupIds.has(targetGroupId)
+              ? targetGroupId
+              : null;
+          const targetGroupName = normalizedTarget
+            ? groups.find((g) => g.id === normalizedTarget)?.name
+            : null;
+          if (subject) {
+            toast.success(
+              targetGroupName
+                ? `"${subject.name}" movida para "${targetGroupName}".`
+                : `"${subject.name}" movida para "Sem grupo".`,
+            );
+          }
+          void runBackgroundObsidianSync();
+        }
       } catch (err) {
-        console.error("[subjects-group]", err);
+        console.error("[subjects-order]", err);
         setSubjects(previousSubjects);
         toast.error(
-          formatSupabaseError(
-            err,
-            "Não foi possível mover a matéria para o grupo.",
-          ),
+          formatSupabaseError(err, "Não foi possível reordenar a matéria."),
         );
       }
     },
     [groups, subjects],
+  );
+
+  const moveSubjectToGroup = React.useCallback(
+    async (subject: Subject, targetGroupId: string | null) => {
+      await moveAndReorderSubject(subject.id, targetGroupId, null);
+    },
+    [moveAndReorderSubject],
+  );
+
+  const reorderGroup = React.useCallback(
+    async (groupId: string, direction: "up" | "down") => {
+      const { nextGroups, updates } = computeGroupMove(
+        groups,
+        groupId,
+        direction,
+      );
+      if (updates.length === 0) {
+        return;
+      }
+
+      const previousGroups = groups;
+      setGroups(nextGroups);
+
+      try {
+        const supabase = createClient();
+        await applySubjectGroupPositions(supabase, updates);
+      } catch (err) {
+        console.error("[subjects-group-order]", err);
+        setGroups(previousGroups);
+        toast.error(
+          formatSupabaseError(err, "Não foi possível reordenar o grupo."),
+        );
+      }
+    },
+    [groups],
   );
 
   const remove = React.useCallback(
@@ -396,6 +447,8 @@ export function useSubjects() {
     createGroup,
     renameGroup,
     deleteGroup,
+    reorderGroup,
     moveSubjectToGroup,
+    moveAndReorderSubject,
   };
 }

@@ -55,6 +55,7 @@ function makeSubject(
     color,
     icon: "book-open",
     weekly_goal_minutes: weeklyGoalMinutes,
+    position: 0,
     archived,
     created_at: "",
     updated_at: "",

@@ -1,18 +1,54 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Subject, SubjectGroup } from "@/types/database";
-import { hoursToMinutes } from "../domain/subject-helpers";
+import {
+  hoursToMinutes,
+  type GroupPositionUpdate,
+  type SubjectOrderUpdate,
+} from "../domain/subject-helpers";
 import type { SubjectFormInput } from "../schemas";
 
 type Client = SupabaseClient<Database>;
+
+function isMissingPositionColumnError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+  const candidate = error as { code?: unknown; message?: unknown };
+  const code = typeof candidate.code === "string" ? candidate.code : "";
+  const message =
+    typeof candidate.message === "string"
+      ? candidate.message.toLowerCase()
+      : "";
+  return (
+    (code === "42703" || code === "PGRST204") && message.includes("position")
+  );
+}
 
 export async function listSubjects(supabase: Client): Promise<Subject[]> {
   const { data, error } = await supabase
     .from("subjects")
     .select("*")
     .order("archived", { ascending: true })
+    .order("position", { ascending: true })
     .order("name", { ascending: true });
 
   if (error) {
+    if (isMissingPositionColumnError(error)) {
+      const fallback = await supabase
+        .from("subjects")
+        .select("*")
+        .order("archived", { ascending: true })
+        .order("name", { ascending: true });
+
+      if (fallback.error) {
+        throw fallback.error;
+      }
+
+      return (fallback.data ?? []).map((row, index) => ({
+        ...row,
+        position: typeof row.position === "number" ? row.position : index,
+      }));
+    }
     throw error;
   }
 
@@ -23,21 +59,37 @@ export async function createSubject(
   supabase: Client,
   userId: string,
   input: SubjectFormInput,
+  position = 0,
 ): Promise<Subject> {
+  const payload = {
+    user_id: userId,
+    group_id: input.groupId || null,
+    name: input.name.trim(),
+    color: input.color,
+    icon: input.icon,
+    weekly_goal_minutes: hoursToMinutes(input.weeklyGoalHours),
+  };
+
   const { data, error } = await supabase
     .from("subjects")
-    .insert({
-      user_id: userId,
-      group_id: input.groupId || null,
-      name: input.name.trim(),
-      color: input.color,
-      icon: input.icon,
-      weekly_goal_minutes: hoursToMinutes(input.weeklyGoalHours),
-    })
+    .insert({ ...payload, position })
     .select()
     .single();
 
   if (error) {
+    if (isMissingPositionColumnError(error)) {
+      const fallback = await supabase
+        .from("subjects")
+        .insert(payload)
+        .select()
+        .single();
+
+      if (fallback.error) {
+        throw fallback.error;
+      }
+
+      return { ...fallback.data, position };
+    }
     throw error;
   }
 
@@ -105,6 +157,45 @@ export async function setSubjectGroup(
   }
 
   return data;
+}
+
+export async function applySubjectOrderUpdates(
+  supabase: Client,
+  updates: readonly SubjectOrderUpdate[],
+): Promise<void> {
+  await Promise.all(
+    updates.map(async (update) => {
+      const { error } = await supabase
+        .from("subjects")
+        .update({
+          group_id: update.group_id,
+          position: update.position,
+        })
+        .eq("id", update.id);
+
+      if (error) {
+        throw error;
+      }
+    }),
+  );
+}
+
+export async function applySubjectGroupPositions(
+  supabase: Client,
+  updates: readonly GroupPositionUpdate[],
+): Promise<void> {
+  await Promise.all(
+    updates.map(async (update) => {
+      const { error } = await supabase
+        .from("subject_groups")
+        .update({ position: update.position })
+        .eq("id", update.id);
+
+      if (error) {
+        throw error;
+      }
+    }),
+  );
 }
 
 export async function listSubjectGroups(

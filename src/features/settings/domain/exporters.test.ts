@@ -24,6 +24,7 @@ describe("buildSessionsCsv and buildBackupJson", () => {
     color: "#475569",
     icon: "code",
     weekly_goal_minutes: 240,
+    position: 0,
     archived: false,
     created_at: "",
     updated_at: "",
