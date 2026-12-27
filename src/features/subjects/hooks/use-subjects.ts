@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { toast } from "sonner";
+import { syncObsidianVaultFromSupabase } from "@/features/settings/lib/obsidian-fs-sync";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { formatSupabaseError } from "@/lib/supabase/errors";
@@ -106,6 +107,7 @@ export function useSubjects() {
     setError(null);
     setSubjects((prev) => sortSubjects([...prev, created]));
     toast.success(`Matéria "${created.name}" criada.`);
+    void syncObsidianVaultFromSupabase({ interactive: false });
     return created;
   }, []);
 
@@ -116,6 +118,7 @@ export function useSubjects() {
       sortSubjects(prev.map((item) => (item.id === id ? updated : item))),
     );
     toast.success(`Matéria "${updated.name}" atualizada.`);
+    void syncObsidianVaultFromSupabase({ interactive: false });
     return updated;
   }, []);
 
@@ -140,6 +143,7 @@ export function useSubjects() {
       setSubjects((prev) =>
         sortSubjects(prev.map((item) => (item.id === subject.id ? updated : item))),
       );
+      void syncObsidianVaultFromSupabase({ interactive: false });
 
       toast.success(
         nextArchived
@@ -222,6 +226,7 @@ export function useSubjects() {
           ? `Grupo "${created.name}" criado com ${initialSubjectIds.length} ${initialSubjectIds.length === 1 ? "matéria" : "matérias"}.`
           : `Grupo "${created.name}" criado.`,
       );
+      void syncObsidianVaultFromSupabase({ interactive: false });
       return created;
     },
     [groups.length],
@@ -236,6 +241,7 @@ export function useSubjects() {
       ),
     );
     toast.success(`Grupo renomeado para "${updated.name}".`);
+    void syncObsidianVaultFromSupabase({ interactive: false });
     return updated;
   }, []);
 
@@ -259,6 +265,7 @@ export function useSubjects() {
         toast.success(
           `Grupo "${group.name}" removido. As matérias foram mantidas em "Sem grupo".`,
         );
+        void syncObsidianVaultFromSupabase({ interactive: false });
       } catch (err) {
         console.error("[subjects-group]", err);
         setGroups(previousGroups);
@@ -309,6 +316,7 @@ export function useSubjects() {
             ? `"${subject.name}" movida para "${targetGroupName}".`
             : `"${subject.name}" movida para "Sem grupo".`,
         );
+        void syncObsidianVaultFromSupabase({ interactive: false });
       } catch (err) {
         console.error("[subjects-group]", err);
         setSubjects(previousSubjects);
@@ -329,6 +337,7 @@ export function useSubjects() {
       await deleteSubject(supabase, subject.id, options);
       setSubjects((prev) => prev.filter((item) => item.id !== subject.id));
       toast.success(`Matéria "${subject.name}" excluída.`);
+      void syncObsidianVaultFromSupabase({ interactive: false });
     },
     [],
   );

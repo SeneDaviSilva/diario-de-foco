@@ -8,16 +8,23 @@ import {
   ChevronRight,
   FolderOpen,
   FolderPlus,
+  Loader2,
   Pencil,
   Plus,
   RefreshCw,
   Trash2,
 } from "lucide-react";
+import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  getConnectedVaultDirectoryName,
+  subscribeObsidianVaultChange,
+  syncObsidianVaultFromSupabase,
+} from "@/features/settings/lib/obsidian-fs-sync";
 import { cn, formatDuration } from "@/lib/utils";
 import type { Subject, SubjectGroup } from "@/types/database";
 import { groupSubjectsByGroup } from "../domain/subject-helpers";
@@ -69,6 +76,47 @@ export function SubjectsView() {
   const [collapsedGroupIds, setCollapsedGroupIds] = React.useState<
     Record<string, boolean>
   >({});
+  const [obsidianConnected, setObsidianConnected] = React.useState(false);
+  const [syncingObsidian, setSyncingObsidian] = React.useState(false);
+
+  React.useEffect(() => {
+    let active = true;
+    const check = () => {
+      void getConnectedVaultDirectoryName().then((name) => {
+        if (active) {
+          setObsidianConnected(Boolean(name));
+        }
+      });
+    };
+    check();
+    const unsubscribe = subscribeObsidianVaultChange(check);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  const handleSyncObsidian = async () => {
+    setSyncingObsidian(true);
+    try {
+      const result = await syncObsidianVaultFromSupabase({ interactive: true });
+      if (result.status === "synced") {
+        toast.success(
+          result.written > 0
+            ? `Obsidian sincronizado (${result.written} ${result.written === 1 ? "arquivo" : "arquivos"}).`
+            : "Obsidian já estava atualizado.",
+        );
+      } else if (result.status === "needs-permission") {
+        toast.error(
+          "Permissão necessária. Reconecte a pasta em Configurações.",
+        );
+      } else if (result.status === "error") {
+        toast.error(result.message ?? "Erro ao sincronizar com o Obsidian.");
+      }
+    } finally {
+      setSyncingObsidian(false);
+    }
+  };
 
   const groupNameMap = React.useMemo(
     () => new Map(groups.map((item) => [item.id, item.name])),
@@ -120,6 +168,21 @@ export function SubjectsView() {
         description="Empacote matérias em grupos, defina cores, ícones e metas semanais em horas."
         action={
           <div className="flex flex-wrap items-center gap-2">
+            {obsidianConnected ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={syncingObsidian}
+                onClick={() => void handleSyncObsidian()}
+              >
+                {syncingObsidian ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <RefreshCw className="size-4" aria-hidden="true" />
+                )}
+                Sincronizar Obsidian
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="outline"

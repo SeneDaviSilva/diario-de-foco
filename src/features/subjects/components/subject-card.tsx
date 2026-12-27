@@ -1,11 +1,13 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import {
   Archive,
   ArchiveRestore,
   ArrowRight,
   Check,
+  ExternalLink,
   FolderInput,
   FolderPlus,
   Pencil,
@@ -22,6 +24,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  buildObsidianOpenUri,
+  getSubjectMocPaths,
+} from "@/features/settings/domain/obsidian-sync-plan";
+import {
+  getSavedVaultName,
+  subscribeObsidianVaultChange,
+} from "@/features/settings/lib/obsidian-fs-sync";
 import { cn } from "@/lib/utils";
 import type { Subject, SubjectGroup } from "@/types/database";
 import { formatWeeklyGoal } from "../domain/subject-helpers";
@@ -48,6 +58,16 @@ export function SubjectCard({
   onMoveToGroup,
   onCreateGroupForSubject,
 }: SubjectCardProps) {
+  const vaultName = React.useSyncExternalStore(
+    subscribeObsidianVaultChange,
+    getSavedVaultName,
+    () => "Estudos_Vault",
+  );
+  const obsidianUri = buildObsidianOpenUri(
+    vaultName,
+    getSubjectMocPaths(subject.name).mocPath,
+  );
+
   return (
     <Card
       className={cn(
@@ -158,6 +178,17 @@ export function SubjectCard({
             </DropdownMenu>
           ) : null}
 
+          <Button
+            asChild
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Abrir ${subject.name} no Obsidian`}
+            title="Abrir no Obsidian"
+          >
+            <a href={obsidianUri}>
+              <ExternalLink className="size-4" aria-hidden="true" />
+            </a>
+          </Button>
           <Button
             type="button"
             variant="ghost"

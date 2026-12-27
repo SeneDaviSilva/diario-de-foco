@@ -11,6 +11,7 @@ import {
 import { AccountSettingsCard } from "@/features/auth/components/account-settings-card";
 import { AppearanceSettings } from "@/features/settings/components/appearance-settings";
 import { DataExportCard } from "@/features/settings/components/data-export-card";
+import { ObsidianIntegrationCard } from "@/features/settings/components/obsidian-integration-card";
 import { PwaInstallCard } from "@/features/settings/components/pwa-install-card";
 import { StudyPreferencesCard } from "@/features/settings/components/study-preferences-card";
 
@@ -44,6 +45,8 @@ export default function SettingsPage() {
       </Card>
 
       <PwaInstallCard />
+
+      <ObsidianIntegrationCard />
 
       <DataExportCard />
 
