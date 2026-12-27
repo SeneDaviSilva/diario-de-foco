@@ -124,7 +124,9 @@ async function authenticate(supabase) {
     }
   }
 
-  console.log("Login necessário para sincronizar seus dados do Supabase.");
+  console.log(
+    "Entre com o mesmo e-mail e senha que você usa para entrar no Diário de Foco:",
+  );
   const email = await askText("E-mail: ");
   const password = await askPassword("Senha: ");
 

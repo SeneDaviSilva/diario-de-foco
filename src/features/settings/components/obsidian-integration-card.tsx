@@ -54,6 +54,10 @@ export function ObsidianIntegrationCard() {
     null,
   );
   const [connectedDir, setConnectedDir] = React.useState<string | null>(null);
+  const [lastSyncFeedback, setLastSyncFeedback] = React.useState<{
+    tone: "success" | "error";
+    text: string;
+  } | null>(null);
   const [busy, setBusy] = React.useState<"connect" | "sync" | "disconnect" | null>(
     null,
   );
@@ -105,10 +109,19 @@ export function ObsidianIntegrationCard() {
           interactive: true,
         });
         if (result.status === "synced") {
-          toast.success(
-            `Obsidian atualizado (${result.written} ${result.written === 1 ? "arquivo gravado" : "arquivos gravados"}).`,
-          );
+          const text =
+            result.written > 0
+              ? `Obsidian atualizado (${result.written} ${result.written === 1 ? "arquivo gravado" : "arquivos gravados"}).`
+              : "Seu cofre do Obsidian já está atualizado.";
+          setLastSyncFeedback({ tone: "success", text });
+          toast.success(text);
+        } else if (result.status === "needs-permission") {
+          const text =
+            "Permissão de escrita não concedida. Tente conectar a pasta novamente.";
+          setLastSyncFeedback({ tone: "error", text });
+          toast.error(text);
         } else if (result.status === "error" && result.message) {
+          setLastSyncFeedback({ tone: "error", text: result.message });
           toast.error(result.message);
         }
       }
@@ -131,19 +144,25 @@ export function ObsidianIntegrationCard() {
     try {
       const result = await syncObsidianVaultFromSupabase({ interactive: true });
       if (result.status === "synced") {
-        toast.success(
+        const text =
           result.written > 0
             ? `Obsidian atualizado: ${result.written} ${result.written === 1 ? "arquivo gravado" : "arquivos gravados"} (${result.skipped} já atualizados).`
-            : "Seu cofre do Obsidian já está atualizado.",
-        );
+            : "Seu cofre do Obsidian já está atualizado.";
+        setLastSyncFeedback({ tone: "success", text });
+        toast.success(text);
       } else if (result.status === "needs-permission") {
-        toast.error(
-          "Permissão de escrita não concedida. Tente conectar a pasta novamente.",
-        );
+        const text =
+          "Permissão de escrita não concedida. Tente conectar a pasta novamente.";
+        setLastSyncFeedback({ tone: "error", text });
+        toast.error(text);
       } else if (result.status === "not-connected") {
-        toast.error("Conecte a pasta do seu cofre antes de sincronizar.");
+        const text = "Conecte a pasta do seu cofre antes de sincronizar.";
+        setLastSyncFeedback({ tone: "error", text });
+        toast.error(text);
       } else if (result.status === "error") {
-        toast.error(result.message ?? "Erro ao sincronizar com o Obsidian.");
+        const text = result.message ?? "Erro ao sincronizar com o Obsidian.";
+        setLastSyncFeedback({ tone: "error", text });
+        toast.error(text);
       }
     } finally {
       setBusy(null);
@@ -155,6 +174,7 @@ export function ObsidianIntegrationCard() {
     try {
       await disconnectObsidianVault();
       setConnectedDir(null);
+      setLastSyncFeedback(null);
       toast.success("Pasta do Obsidian desconectada deste navegador.");
     } finally {
       setBusy(null);
@@ -186,7 +206,15 @@ export function ObsidianIntegrationCard() {
             />
           </div>
           <Button asChild variant="outline">
-            <a href={openHomeUri}>
+            <a
+              href={openHomeUri}
+              onClick={() =>
+                toast.info("Abrindo Home_Estudos no Obsidian...", {
+                  description:
+                    "Se o navegador pedir confirmação para abrir o Obsidian, clique em Permitir.",
+                })
+              }
+            >
               <ExternalLink className="size-4" aria-hidden="true" />
               Abrir Home_Estudos no Obsidian
             </a>
@@ -208,6 +236,17 @@ export function ObsidianIntegrationCard() {
                   <p className="text-xs text-muted-foreground">
                     Alterações em Matérias tentam sincronizar automaticamente quando a permissão estiver ativa.
                   </p>
+                  {lastSyncFeedback ? (
+                    <p
+                      className={
+                        lastSyncFeedback.tone === "success"
+                          ? "text-xs font-medium text-break-strong"
+                          : "text-xs font-medium text-destructive"
+                      }
+                    >
+                      {lastSyncFeedback.text}
+                    </p>
+                  ) : null}
                 </>
               ) : (
                 <>

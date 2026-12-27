@@ -22,6 +22,36 @@ import {
   updateSubject,
 } from "../services/subjects-service";
 
+async function runBackgroundObsidianSync(): Promise<void> {
+  const result = await syncObsidianVaultFromSupabase({ interactive: false });
+  if (result.status === "synced" && result.written > 0) {
+    toast.info("Cofre do Obsidian atualizado.");
+  } else if (result.status === "needs-permission") {
+    toast.info("Permissão necessária para atualizar o Obsidian.", {
+      action: {
+        label: "Sincronizar agora",
+        onClick: () => {
+          void syncObsidianVaultFromSupabase({ interactive: true }).then(
+            (retry) => {
+              if (retry.status === "synced") {
+                toast.success("Obsidian atualizado!");
+              } else if (retry.status === "error" && retry.message) {
+                toast.error(retry.message);
+              } else if (retry.status === "needs-permission") {
+                toast.error(
+                  "Permissão de escrita não concedida pelo navegador.",
+                );
+              }
+            },
+          );
+        },
+      },
+    });
+  } else if (result.status === "error" && result.message) {
+    toast.error(`Obsidian: ${result.message}`);
+  }
+}
+
 export function useSubjects() {
   const configured = isSupabaseConfigured();
   const [subjects, setSubjects] = React.useState<Subject[]>([]);
@@ -107,7 +137,7 @@ export function useSubjects() {
     setError(null);
     setSubjects((prev) => sortSubjects([...prev, created]));
     toast.success(`Matéria "${created.name}" criada.`);
-    void syncObsidianVaultFromSupabase({ interactive: false });
+    void runBackgroundObsidianSync();
     return created;
   }, []);
 
@@ -118,7 +148,7 @@ export function useSubjects() {
       sortSubjects(prev.map((item) => (item.id === id ? updated : item))),
     );
     toast.success(`Matéria "${updated.name}" atualizada.`);
-    void syncObsidianVaultFromSupabase({ interactive: false });
+    void runBackgroundObsidianSync();
     return updated;
   }, []);
 
@@ -143,7 +173,7 @@ export function useSubjects() {
       setSubjects((prev) =>
         sortSubjects(prev.map((item) => (item.id === subject.id ? updated : item))),
       );
-      void syncObsidianVaultFromSupabase({ interactive: false });
+      void runBackgroundObsidianSync();
 
       toast.success(
         nextArchived
@@ -226,7 +256,7 @@ export function useSubjects() {
           ? `Grupo "${created.name}" criado com ${initialSubjectIds.length} ${initialSubjectIds.length === 1 ? "matéria" : "matérias"}.`
           : `Grupo "${created.name}" criado.`,
       );
-      void syncObsidianVaultFromSupabase({ interactive: false });
+      void runBackgroundObsidianSync();
       return created;
     },
     [groups.length],
@@ -241,7 +271,7 @@ export function useSubjects() {
       ),
     );
     toast.success(`Grupo renomeado para "${updated.name}".`);
-    void syncObsidianVaultFromSupabase({ interactive: false });
+    void runBackgroundObsidianSync();
     return updated;
   }, []);
 
@@ -265,7 +295,7 @@ export function useSubjects() {
         toast.success(
           `Grupo "${group.name}" removido. As matérias foram mantidas em "Sem grupo".`,
         );
-        void syncObsidianVaultFromSupabase({ interactive: false });
+        void runBackgroundObsidianSync();
       } catch (err) {
         console.error("[subjects-group]", err);
         setGroups(previousGroups);
@@ -316,7 +346,7 @@ export function useSubjects() {
             ? `"${subject.name}" movida para "${targetGroupName}".`
             : `"${subject.name}" movida para "Sem grupo".`,
         );
-        void syncObsidianVaultFromSupabase({ interactive: false });
+        void runBackgroundObsidianSync();
       } catch (err) {
         console.error("[subjects-group]", err);
         setSubjects(previousSubjects);
@@ -337,7 +367,7 @@ export function useSubjects() {
       await deleteSubject(supabase, subject.id, options);
       setSubjects((prev) => prev.filter((item) => item.id !== subject.id));
       toast.success(`Matéria "${subject.name}" excluída.`);
-      void syncObsidianVaultFromSupabase({ interactive: false });
+      void runBackgroundObsidianSync();
     },
     [],
   );

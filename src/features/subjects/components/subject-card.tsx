@@ -13,6 +13,7 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
@@ -185,7 +186,15 @@ export function SubjectCard({
             aria-label={`Abrir ${subject.name} no Obsidian`}
             title="Abrir no Obsidian"
           >
-            <a href={obsidianUri}>
+            <a
+              href={obsidianUri}
+              onClick={() =>
+                toast.info(`Abrindo "${subject.name}" no Obsidian...`, {
+                  description:
+                    "Se o Obsidian não abrir ou avisar que a nota não existe, sincronize o cofre primeiro.",
+                })
+              }
+            >
               <ExternalLink className="size-4" aria-hidden="true" />
             </a>
           </Button>
