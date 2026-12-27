@@ -1,5 +1,11 @@
 import { formatDuration } from "@/lib/utils";
-import type { Subject } from "@/types/database";
+import type { Subject, SubjectGroup } from "@/types/database";
+
+export interface SubjectGroupBucket {
+  group: SubjectGroup;
+  subjects: Subject[];
+  totalWeeklyGoalMinutes: number;
+}
 
 export function hoursToMinutes(hours: number): number {
   if (!Number.isFinite(hours) || hours <= 0) {
@@ -29,4 +35,53 @@ export function sortSubjects(subjects: readonly Subject[]): Subject[] {
     }
     return a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
   });
+}
+
+export function sortSubjectGroups(
+  groups: readonly SubjectGroup[],
+): SubjectGroup[] {
+  return [...groups].sort((a, b) => {
+    if (a.position !== b.position) {
+      return a.position - b.position;
+    }
+    return a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+  });
+}
+
+export function groupSubjectsByGroup(
+  subjects: readonly Subject[],
+  groups: readonly SubjectGroup[],
+): { grouped: SubjectGroupBucket[]; ungrouped: Subject[] } {
+  const orderedGroups = sortSubjectGroups(groups);
+  const validGroupIds = new Set(orderedGroups.map((group) => group.id));
+  const subjectsByGroupId = new Map<string, Subject[]>();
+  const ungrouped: Subject[] = [];
+
+  for (const subject of sortSubjects(subjects)) {
+    if (subject.group_id && validGroupIds.has(subject.group_id)) {
+      const list = subjectsByGroupId.get(subject.group_id);
+      if (list) {
+        list.push(subject);
+      } else {
+        subjectsByGroupId.set(subject.group_id, [subject]);
+      }
+    } else {
+      ungrouped.push(subject);
+    }
+  }
+
+  const grouped: SubjectGroupBucket[] = orderedGroups.map((group) => {
+    const bucketSubjects = subjectsByGroupId.get(group.id) ?? [];
+    const totalWeeklyGoalMinutes = bucketSubjects.reduce(
+      (sum, item) => sum + item.weekly_goal_minutes,
+      0,
+    );
+    return {
+      group,
+      subjects: bucketSubjects,
+      totalWeeklyGoalMinutes,
+    };
+  });
+
+  return { grouped, ungrouped };
 }

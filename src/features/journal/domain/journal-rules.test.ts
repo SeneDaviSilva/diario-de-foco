@@ -37,6 +37,7 @@ const SUBJECT_MAP = new Map<string, Subject>([
     {
       id: "java",
       user_id: "u-1",
+      group_id: null,
       name: "Java",
       color: "#475569",
       icon: "code",
@@ -51,6 +52,7 @@ const SUBJECT_MAP = new Map<string, Subject>([
     {
       id: "math",
       user_id: "u-1",
+      group_id: null,
       name: "Matemática",
       color: "#E5533D",
       icon: "calculator",

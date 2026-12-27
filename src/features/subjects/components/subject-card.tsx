@@ -1,25 +1,49 @@
 "use client";
 
 import Link from "next/link";
-import { Archive, ArchiveRestore, ArrowRight, Pencil } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowRight,
+  Check,
+  FolderInput,
+  FolderPlus,
+  Pencil,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import type { Subject } from "@/types/database";
+import type { Subject, SubjectGroup } from "@/types/database";
 import { formatWeeklyGoal } from "../domain/subject-helpers";
 import { SubjectIcon } from "./subject-icon";
 
 interface SubjectCardProps {
   subject: Subject;
+  groups: SubjectGroup[];
+  groupName?: string;
   onEdit: (subject: Subject) => void;
   onToggleArchive: (subject: Subject) => void;
+  onMoveToGroup: (subject: Subject, groupId: string | null) => void;
+  onCreateGroupForSubject?: (subject: Subject) => void;
 }
 
 export function SubjectCard({
   subject,
+  groups,
+  groupName,
   onEdit,
   onToggleArchive,
+  onMoveToGroup,
+  onCreateGroupForSubject,
 }: SubjectCardProps) {
   return (
     <Card
@@ -45,12 +69,19 @@ export function SubjectCard({
             </p>
           </div>
         </div>
-        {subject.archived ? <Badge variant="outline">Arquivada</Badge> : null}
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          {subject.archived ? <Badge variant="outline">Arquivada</Badge> : null}
+          {subject.archived && groupName ? (
+            <span className="text-[11px] text-muted-foreground">
+              {groupName}
+            </span>
+          ) : null}
+        </div>
       </CardHeader>
 
       <CardContent className="flex-1 pb-4">
         <p className="text-xs text-muted-foreground">
-          O progresso semanal desta matéria aparecerá automaticamente no Dashboard após registrar sessões de foco.
+          O progresso semanal desta matéria aparece no Dashboard após registrar sessões de foco.
         </p>
       </CardContent>
 
@@ -63,6 +94,67 @@ export function SubjectCard({
         </Button>
 
         <div className="flex items-center gap-1">
+          {!subject.archived ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Mover ${subject.name} para grupo`}
+                  title="Mover para grupo"
+                >
+                  <FolderInput className="size-4" aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel>Mover para grupo</DropdownMenuLabel>
+                {groups.map((group) => {
+                  const isCurrent = subject.group_id === group.id;
+                  return (
+                    <DropdownMenuItem
+                      key={group.id}
+                      onSelect={() => onMoveToGroup(subject, group.id)}
+                    >
+                      <Check
+                        className={cn(
+                          "size-4",
+                          isCurrent ? "text-focus-strong" : "opacity-0",
+                        )}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{group.name}</span>
+                    </DropdownMenuItem>
+                  );
+                })}
+                {subject.group_id ? (
+                  <DropdownMenuItem
+                    onSelect={() => onMoveToGroup(subject, null)}
+                  >
+                    <span className="size-4" aria-hidden="true" />
+                    Sem grupo (soltar)
+                  </DropdownMenuItem>
+                ) : null}
+                {onCreateGroupForSubject ? (
+                  <>
+                    {groups.length > 0 || subject.group_id ? (
+                      <DropdownMenuSeparator />
+                    ) : null}
+                    <DropdownMenuItem
+                      onSelect={() => onCreateGroupForSubject(subject)}
+                    >
+                      <FolderPlus
+                        className="text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                      Novo grupo...
+                    </DropdownMenuItem>
+                  </>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+
           <Button
             type="button"
             variant="ghost"

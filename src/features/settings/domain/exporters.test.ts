@@ -19,6 +19,7 @@ describe("buildSessionsCsv and buildBackupJson", () => {
   const subject: Subject = {
     id: "java",
     user_id: "u-1",
+    group_id: null,
     name: "Java",
     color: "#475569",
     icon: "code",

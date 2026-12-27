@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { Subject } from "@/types/database";
-import { subjectFormSchema } from "../schemas";
+import type { Subject, SubjectGroup } from "@/types/database";
+import { subjectFormSchema, subjectGroupFormSchema } from "../schemas";
 import {
   formatWeeklyGoal,
+  groupSubjectsByGroup,
   hoursToMinutes,
   minutesToHours,
+  sortSubjectGroups,
   sortSubjects,
 } from "./subject-helpers";
 
@@ -12,11 +14,23 @@ function makeSubject(overrides: Partial<Subject>): Subject {
   return {
     id: overrides.id ?? "s-1",
     user_id: "u-1",
+    group_id: overrides.group_id ?? null,
     name: overrides.name ?? "Matéria",
     color: overrides.color ?? "#E5533D",
     icon: overrides.icon ?? "book-open",
     weekly_goal_minutes: overrides.weekly_goal_minutes ?? 120,
     archived: overrides.archived ?? false,
+    created_at: "2026-12-01T10:00:00.000Z",
+    updated_at: "2026-12-01T10:00:00.000Z",
+  };
+}
+
+function makeGroup(overrides: Partial<SubjectGroup>): SubjectGroup {
+  return {
+    id: overrides.id ?? "g-1",
+    user_id: "u-1",
+    name: overrides.name ?? "Grupo",
+    position: overrides.position ?? 0,
     created_at: "2026-12-01T10:00:00.000Z",
     updated_at: "2026-12-01T10:00:00.000Z",
   };
@@ -48,13 +62,69 @@ describe("subject-helpers", () => {
 
     expect(result.map((item) => item.id)).toEqual(["3", "2", "4", "1"]);
   });
+
+  it("sorts subject groups by position and then name in pt-BR", () => {
+    const result = sortSubjectGroups([
+      makeGroup({ id: "g3", name: "Idiomas", position: 1 }),
+      makeGroup({ id: "g2", name: "Faculdade", position: 0 }),
+      makeGroup({ id: "g1", name: "Artes", position: 0 }),
+    ]);
+
+    expect(result.map((item) => item.id)).toEqual(["g1", "g2", "g3"]);
+  });
+
+  it("groups subjects by group, sums weekly goals, keeps empty groups, and handles orphaned group_ids", () => {
+    const groups = [
+      makeGroup({ id: "dev", name: "Programação", position: 0 }),
+      makeGroup({ id: "empty", name: "Idiomas", position: 1 }),
+    ];
+
+    const subjects = [
+      makeSubject({
+        id: "java",
+        name: "Java",
+        group_id: "dev",
+        weekly_goal_minutes: 180,
+      }),
+      makeSubject({
+        id: "py",
+        name: "Python",
+        group_id: "dev",
+        weekly_goal_minutes: 120,
+      }),
+      makeSubject({
+        id: "loose",
+        name: "Leitura",
+        group_id: null,
+      }),
+      makeSubject({
+        id: "orphan",
+        name: "Cálculo",
+        group_id: "deleted-group",
+      }),
+    ];
+
+    const result = groupSubjectsByGroup(subjects, groups);
+
+    expect(result.grouped).toHaveLength(2);
+    expect(result.grouped[0]?.group.id).toBe("dev");
+    expect(result.grouped[0]?.subjects.map((s) => s.id)).toEqual(["java", "py"]);
+    expect(result.grouped[0]?.totalWeeklyGoalMinutes).toBe(300);
+
+    expect(result.grouped[1]?.group.id).toBe("empty");
+    expect(result.grouped[1]?.subjects).toEqual([]);
+    expect(result.grouped[1]?.totalWeeklyGoalMinutes).toBe(0);
+
+    expect(result.ungrouped.map((s) => s.id)).toEqual(["orphan", "loose"]);
+  });
 });
 
-describe("subjectFormSchema", () => {
-  it("accepts valid subject payload", () => {
+describe("subjectFormSchema and subjectGroupFormSchema", () => {
+  it("accepts valid subject payload with optional groupId", () => {
     expect(
       subjectFormSchema.safeParse({
         name: "Cálculo I",
+        groupId: "",
         color: "#E5533D",
         icon: "calculator",
         weeklyGoalHours: 4.5,
@@ -66,10 +136,16 @@ describe("subjectFormSchema", () => {
     expect(
       subjectFormSchema.safeParse({
         name: "   ",
+        groupId: "",
         color: "red",
         icon: "book-open",
         weeklyGoalHours: 200,
       }).success,
     ).toBe(false);
+  });
+
+  it("validates subject group names", () => {
+    expect(subjectGroupFormSchema.safeParse({ name: "Programação" }).success).toBe(true);
+    expect(subjectGroupFormSchema.safeParse({ name: "   " }).success).toBe(false);
   });
 });

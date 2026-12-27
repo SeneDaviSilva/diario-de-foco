@@ -1,22 +1,36 @@
 "use client";
 
 import * as React from "react";
-import { Archive, BookOpen, Plus, RefreshCw } from "lucide-react";
+import {
+  Archive,
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
+  FolderOpen,
+  FolderPlus,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
-import type { Subject } from "@/types/database";
+import { cn, formatDuration } from "@/lib/utils";
+import type { Subject, SubjectGroup } from "@/types/database";
+import { groupSubjectsByGroup } from "../domain/subject-helpers";
 import { useSubjects } from "../hooks/use-subjects";
 import { SubjectCard } from "./subject-card";
 import { SubjectFormDialog } from "./subject-form-dialog";
+import { SubjectGroupDialog } from "./subject-group-dialog";
 
 type SubjectTab = "active" | "archived";
 
 export function SubjectsView() {
   const {
+    groups,
     activeSubjects,
     archivedSubjects,
     loading,
@@ -25,6 +39,10 @@ export function SubjectsView() {
     create,
     update,
     toggleArchive,
+    createGroup,
+    renameGroup,
+    deleteGroup,
+    moveSubjectToGroup,
   } = useSubjects();
 
   const [tab, setTab] = React.useState<SubjectTab>("active");
@@ -32,29 +50,88 @@ export function SubjectsView() {
   const [editingSubject, setEditingSubject] = React.useState<Subject | null>(
     null,
   );
+  const [defaultGroupId, setDefaultGroupId] = React.useState<string | null>(
+    null,
+  );
 
-  const visibleSubjects = tab === "active" ? activeSubjects : archivedSubjects;
+  const [groupDialogOpen, setGroupDialogOpen] = React.useState(false);
+  const [editingGroup, setEditingGroup] = React.useState<SubjectGroup | null>(
+    null,
+  );
+  const [initialGroupSubjectIds, setInitialGroupSubjectIds] = React.useState<
+    string[]
+  >([]);
+  const [collapsedGroupIds, setCollapsedGroupIds] = React.useState<
+    Record<string, boolean>
+  >({});
 
-  const openCreate = () => {
+  const groupNameMap = React.useMemo(
+    () => new Map(groups.map((item) => [item.id, item.name])),
+    [groups],
+  );
+
+  const { grouped, ungrouped } = React.useMemo(
+    () => groupSubjectsByGroup(activeSubjects, groups),
+    [activeSubjects, groups],
+  );
+
+  const openCreateSubject = (groupId: string | null = null) => {
     setEditingSubject(null);
+    setDefaultGroupId(groupId);
     setDialogOpen(true);
   };
 
-  const openEdit = (subject: Subject) => {
+  const openEditSubject = (subject: Subject) => {
     setEditingSubject(subject);
+    setDefaultGroupId(subject.group_id);
     setDialogOpen(true);
   };
+
+  const openCreateGroup = (preselectedSubjectIds: string[] = []) => {
+    setEditingGroup(null);
+    setInitialGroupSubjectIds(preselectedSubjectIds);
+    setGroupDialogOpen(true);
+  };
+
+  const openRenameGroup = (group: SubjectGroup) => {
+    setEditingGroup(group);
+    setInitialGroupSubjectIds([]);
+    setGroupDialogOpen(true);
+  };
+
+  const toggleGroupCollapsed = (groupId: string) => {
+    setCollapsedGroupIds((prev) => ({
+      ...prev,
+      [groupId]: !prev[groupId],
+    }));
+  };
+
+  const hasGroups = groups.length > 0;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Matérias"
-        description="Defina cores, ícones e metas semanais em horas para cada disciplina ou tema."
+        description="Empacote matérias em grupos, defina cores, ícones e metas semanais em horas."
         action={
-          <Button type="button" variant="focus" onClick={openCreate}>
-            <Plus className="size-4" aria-hidden="true" />
-            Nova matéria
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => openCreateGroup()}
+            >
+              <FolderPlus className="size-4" aria-hidden="true" />
+              Novo grupo
+            </Button>
+            <Button
+              type="button"
+              variant="focus"
+              onClick={() => openCreateSubject(null)}
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              Nova matéria
+            </Button>
+          </div>
         }
       />
 
@@ -129,36 +206,233 @@ export function SubjectsView() {
             </Button>
           </CardContent>
         </Card>
-      ) : visibleSubjects.length === 0 ? (
-        tab === "active" ? (
-          <EmptyState
-            icon={BookOpen}
-            title="Crie sua primeira matéria"
-            description="Organize seus estudos por disciplina, idioma ou projeto. Depois você poderá vincular tarefas e sessões de foco a cada matéria."
-            action={
-              <Button type="button" variant="focus" onClick={openCreate}>
-                <Plus className="size-4" aria-hidden="true" />
-                Nova matéria
-              </Button>
-            }
-          />
-        ) : (
+      ) : tab === "archived" ? (
+        archivedSubjects.length === 0 ? (
           <EmptyState
             icon={Archive}
             title="Nenhuma matéria arquivada"
             description="Quando concluir um curso ou disciplina, arquive a matéria para limpar sua visão sem perder o histórico de estudos."
           />
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {archivedSubjects.map((subject) => (
+              <SubjectCard
+                key={subject.id}
+                subject={subject}
+                groups={groups}
+                groupName={
+                  subject.group_id
+                    ? groupNameMap.get(subject.group_id)
+                    : undefined
+                }
+                onEdit={openEditSubject}
+                onToggleArchive={(target) => void toggleArchive(target)}
+                onMoveToGroup={(target, groupId) =>
+                  void moveSubjectToGroup(target, groupId)
+                }
+              />
+            ))}
+          </div>
         )
-      ) : (
+      ) : activeSubjects.length === 0 && !hasGroups ? (
+        <EmptyState
+          icon={BookOpen}
+          title="Crie sua primeira matéria"
+          description="Organize seus estudos por disciplina, idioma ou projeto — e crie grupos para empacotar matérias relacionadas."
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Button
+                type="button"
+                variant="focus"
+                onClick={() => openCreateSubject(null)}
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                Nova matéria
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => openCreateGroup()}
+              >
+                <FolderPlus className="size-4" aria-hidden="true" />
+                Novo grupo
+              </Button>
+            </div>
+          }
+        />
+      ) : !hasGroups ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {visibleSubjects.map((subject) => (
+          {ungrouped.map((subject) => (
             <SubjectCard
               key={subject.id}
               subject={subject}
-              onEdit={openEdit}
+              groups={groups}
+              onEdit={openEditSubject}
               onToggleArchive={(target) => void toggleArchive(target)}
+              onMoveToGroup={(target, groupId) =>
+                void moveSubjectToGroup(target, groupId)
+              }
+              onCreateGroupForSubject={(target) =>
+                openCreateGroup([target.id])
+              }
             />
           ))}
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {grouped.map((bucket) => {
+            const isCollapsed = Boolean(collapsedGroupIds[bucket.group.id]);
+            return (
+              <section
+                key={bucket.group.id}
+                aria-label={`Grupo ${bucket.group.name}`}
+                className="rounded-2xl border border-border bg-surface-subtle/35 p-4 sm:p-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    aria-expanded={!isCollapsed}
+                    onClick={() => toggleGroupCollapsed(bucket.group.id)}
+                    className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg py-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  >
+                    {isCollapsed ? (
+                      <ChevronRight
+                        className="size-4 shrink-0 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <ChevronDown
+                        className="size-4 shrink-0 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <FolderOpen
+                      className="size-5 shrink-0 text-focus-strong"
+                      aria-hidden="true"
+                    />
+                    <span className="truncate font-heading text-lg font-semibold text-foreground">
+                      {bucket.group.name}
+                    </span>
+                    <span className="font-timer rounded-full border border-border bg-card px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                      {bucket.subjects.length}
+                    </span>
+                    {bucket.totalWeeklyGoalMinutes > 0 ? (
+                      <span className="font-timer hidden text-xs text-muted-foreground sm:inline">
+                        · {formatDuration(bucket.totalWeeklyGoalMinutes)} / semana
+                      </span>
+                    ) : null}
+                  </button>
+
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => openCreateSubject(bucket.group.id)}
+                      aria-label={`Adicionar matéria em ${bucket.group.name}`}
+                      title={`Adicionar matéria em ${bucket.group.name}`}
+                    >
+                      <Plus className="size-4" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => openRenameGroup(bucket.group)}
+                      aria-label={`Renomear grupo ${bucket.group.name}`}
+                      title="Renomear grupo"
+                    >
+                      <Pencil className="size-4" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => void deleteGroup(bucket.group)}
+                      aria-label={`Desempacotar e excluir grupo ${bucket.group.name}`}
+                      title="Excluir grupo (as matérias são mantidas)"
+                      className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    >
+                      <Trash2 className="size-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+
+                {!isCollapsed ? (
+                  bucket.subjects.length === 0 ? (
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border bg-card/60 px-4 py-5 text-sm text-muted-foreground">
+                      <span>
+                        Nenhuma matéria neste grupo ainda. Mova uma matéria existente ou adicione uma nova.
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => openCreateSubject(bucket.group.id)}
+                      >
+                        <Plus className="size-3.5" aria-hidden="true" />
+                        Adicionar matéria
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                      {bucket.subjects.map((subject) => (
+                        <SubjectCard
+                          key={subject.id}
+                          subject={subject}
+                          groups={groups}
+                          onEdit={openEditSubject}
+                          onToggleArchive={(target) =>
+                            void toggleArchive(target)
+                          }
+                          onMoveToGroup={(target, groupId) =>
+                            void moveSubjectToGroup(target, groupId)
+                          }
+                          onCreateGroupForSubject={(target) =>
+                            openCreateGroup([target.id])
+                          }
+                        />
+                      ))}
+                    </div>
+                  )
+                ) : null}
+              </section>
+            );
+          })}
+
+          {ungrouped.length > 0 ? (
+            <section
+              aria-label="Matérias sem grupo"
+              className="space-y-3"
+            >
+              <div className="flex items-center gap-2 border-b border-border/80 pb-2">
+                <h2 className="font-heading text-base font-semibold text-muted-foreground">
+                  Sem grupo
+                </h2>
+                <span className="font-timer rounded-full bg-surface-subtle px-2 py-0.5 text-xs text-muted-foreground">
+                  {ungrouped.length}
+                </span>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {ungrouped.map((subject) => (
+                  <SubjectCard
+                    key={subject.id}
+                    subject={subject}
+                    groups={groups}
+                    onEdit={openEditSubject}
+                    onToggleArchive={(target) => void toggleArchive(target)}
+                    onMoveToGroup={(target, groupId) =>
+                      void moveSubjectToGroup(target, groupId)
+                    }
+                    onCreateGroupForSubject={(target) =>
+                      openCreateGroup([target.id])
+                    }
+                  />
+                ))}
+              </div>
+            </section>
+          ) : null}
         </div>
       )}
 
@@ -166,12 +440,28 @@ export function SubjectsView() {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         subject={editingSubject}
+        groups={groups}
+        defaultGroupId={defaultGroupId}
         onSubmit={async (values) => {
           if (editingSubject) {
             await update(editingSubject.id, values);
           } else {
             await create(values);
           }
+        }}
+      />
+
+      <SubjectGroupDialog
+        open={groupDialogOpen}
+        onOpenChange={setGroupDialogOpen}
+        group={editingGroup}
+        availableSubjects={activeSubjects}
+        initialSelectedSubjectIds={initialGroupSubjectIds}
+        onCreate={async (name, selectedIds) => {
+          await createGroup(name, selectedIds);
+        }}
+        onRename={async (groupId, name) => {
+          await renameGroup(groupId, name);
         }}
       />
     </div>

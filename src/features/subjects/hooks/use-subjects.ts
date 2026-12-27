@@ -5,25 +5,33 @@ import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { formatSupabaseError } from "@/lib/supabase/errors";
-import type { Subject } from "@/types/database";
-import { sortSubjects } from "../domain/subject-helpers";
+import type { Subject, SubjectGroup } from "@/types/database";
+import { sortSubjectGroups, sortSubjects } from "../domain/subject-helpers";
 import type { SubjectFormInput } from "../schemas";
 import {
   createSubject,
+  createSubjectGroup,
+  deleteSubjectGroup,
+  listSubjectGroups,
   listSubjects,
+  renameSubjectGroup,
   setSubjectArchived,
+  setSubjectGroup,
   updateSubject,
 } from "../services/subjects-service";
 
 export function useSubjects() {
   const configured = isSupabaseConfigured();
   const [subjects, setSubjects] = React.useState<Subject[]>([]);
+  const [groups, setGroups] = React.useState<SubjectGroup[]>([]);
   const [loading, setLoading] = React.useState<boolean>(configured);
   const [error, setError] = React.useState<string | null>(
-    configured ? null : "Configure o Supabase no arquivo .env.local para gerenciar matérias.",
+    configured
+      ? null
+      : "Configure o Supabase no arquivo .env.local para gerenciar matérias.",
   );
 
-  const fetchSubjects = React.useCallback(async () => {
+  const fetchAll = React.useCallback(async () => {
     if (!configured) {
       return;
     }
@@ -32,8 +40,12 @@ export function useSubjects() {
     setError(null);
     try {
       const supabase = createClient();
-      const data = await listSubjects(supabase);
-      setSubjects(sortSubjects(data));
+      const [subjectsData, groupsData] = await Promise.all([
+        listSubjects(supabase),
+        listSubjectGroups(supabase),
+      ]);
+      setSubjects(sortSubjects(subjectsData));
+      setGroups(sortSubjectGroups(groupsData));
     } catch (err) {
       console.error("[subjects]", err);
       setError(
@@ -55,10 +67,11 @@ export function useSubjects() {
     let active = true;
     const supabase = createClient();
 
-    listSubjects(supabase)
-      .then((data) => {
+    Promise.all([listSubjects(supabase), listSubjectGroups(supabase)])
+      .then(([subjectsData, groupsData]) => {
         if (!active) return;
-        setSubjects(sortSubjects(data));
+        setSubjects(sortSubjects(subjectsData));
+        setGroups(sortSubjectGroups(groupsData));
         setLoading(false);
       })
       .catch((err) => {
@@ -105,72 +118,208 @@ export function useSubjects() {
     return updated;
   }, []);
 
-  const toggleArchive = React.useCallback(
-    async (subject: Subject) => {
-      const nextArchived = !subject.archived;
-      const supabase = createClient();
+  const toggleArchive = React.useCallback(async (subject: Subject) => {
+    const nextArchived = !subject.archived;
+    const supabase = createClient();
 
+    setSubjects((prev) =>
+      sortSubjects(
+        prev.map((item) =>
+          item.id === subject.id ? { ...item, archived: nextArchived } : item,
+        ),
+      ),
+    );
+
+    try {
+      const updated = await setSubjectArchived(
+        supabase,
+        subject.id,
+        nextArchived,
+      );
+      setSubjects((prev) =>
+        sortSubjects(prev.map((item) => (item.id === subject.id ? updated : item))),
+      );
+
+      toast.success(
+        nextArchived
+          ? `Matéria "${subject.name}" arquivada.`
+          : `Matéria "${subject.name}" restaurada.`,
+        {
+          action: {
+            label: "Desfazer",
+            onClick: () => {
+              void setSubjectArchived(supabase, subject.id, subject.archived)
+                .then((reverted) => {
+                  setSubjects((prev) =>
+                    sortSubjects(
+                      prev.map((item) =>
+                        item.id === subject.id ? reverted : item,
+                      ),
+                    ),
+                  );
+                })
+                .catch(() => {
+                  toast.error("Não foi possível desfazer a alteração.");
+                });
+            },
+          },
+        },
+      );
+    } catch (err) {
+      console.error("[subjects]", err);
       setSubjects((prev) =>
         sortSubjects(
           prev.map((item) =>
-            item.id === subject.id ? { ...item, archived: nextArchived } : item,
+            item.id === subject.id
+              ? { ...item, archived: subject.archived }
+              : item,
+          ),
+        ),
+      );
+      toast.error(
+        formatSupabaseError(
+          err,
+          "Não foi possível atualizar o status da matéria.",
+        ),
+      );
+    }
+  }, []);
+
+  const createGroup = React.useCallback(
+    async (name: string, initialSubjectIds: readonly string[] = []) => {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user) {
+        throw new Error("Você precisa estar conectado para criar um grupo.");
+      }
+
+      const created = await createSubjectGroup(
+        supabase,
+        user.id,
+        name,
+        groups.length,
+        initialSubjectIds,
+      );
+
+      setGroups((prev) => sortSubjectGroups([...prev, created]));
+      if (initialSubjectIds.length > 0) {
+        const movedIds = new Set(initialSubjectIds);
+        setSubjects((prev) =>
+          sortSubjects(
+            prev.map((item) =>
+              movedIds.has(item.id) ? { ...item, group_id: created.id } : item,
+            ),
+          ),
+        );
+      }
+
+      toast.success(
+        initialSubjectIds.length > 0
+          ? `Grupo "${created.name}" criado com ${initialSubjectIds.length} ${initialSubjectIds.length === 1 ? "matéria" : "matérias"}.`
+          : `Grupo "${created.name}" criado.`,
+      );
+      return created;
+    },
+    [groups.length],
+  );
+
+  const renameGroup = React.useCallback(async (groupId: string, name: string) => {
+    const supabase = createClient();
+    const updated = await renameSubjectGroup(supabase, groupId, name);
+    setGroups((prev) =>
+      sortSubjectGroups(
+        prev.map((item) => (item.id === groupId ? updated : item)),
+      ),
+    );
+    toast.success(`Grupo renomeado para "${updated.name}".`);
+    return updated;
+  }, []);
+
+  const deleteGroup = React.useCallback(
+    async (group: SubjectGroup) => {
+      const previousGroups = groups;
+      const previousSubjects = subjects;
+
+      setGroups((prev) => prev.filter((item) => item.id !== group.id));
+      setSubjects((prev) =>
+        sortSubjects(
+          prev.map((item) =>
+            item.group_id === group.id ? { ...item, group_id: null } : item,
           ),
         ),
       );
 
       try {
-        const updated = await setSubjectArchived(
-          supabase,
-          subject.id,
-          nextArchived,
-        );
-        setSubjects((prev) =>
-          sortSubjects(prev.map((item) => (item.id === subject.id ? updated : item))),
-        );
-
+        const supabase = createClient();
+        await deleteSubjectGroup(supabase, group.id);
         toast.success(
-          nextArchived
-            ? `Matéria "${subject.name}" arquivada.`
-            : `Matéria "${subject.name}" restaurada.`,
-          {
-            action: {
-              label: "Desfazer",
-              onClick: () => {
-                void setSubjectArchived(supabase, subject.id, subject.archived)
-                  .then((reverted) => {
-                    setSubjects((prev) =>
-                      sortSubjects(
-                        prev.map((item) =>
-                          item.id === subject.id ? reverted : item,
-                        ),
-                      ),
-                    );
-                  })
-                  .catch(() => {
-                    toast.error("Não foi possível desfazer a alteração.");
-                  });
-              },
-            },
-          },
+          `Grupo "${group.name}" removido. As matérias foram mantidas em "Sem grupo".`,
         );
       } catch (err) {
-        console.error("[subjects]", err);
+        console.error("[subjects-group]", err);
+        setGroups(previousGroups);
+        setSubjects(previousSubjects);
+        toast.error(
+          formatSupabaseError(err, "Não foi possível remover o grupo."),
+        );
+      }
+    },
+    [groups, subjects],
+  );
+
+  const moveSubjectToGroup = React.useCallback(
+    async (subject: Subject, targetGroupId: string | null) => {
+      if (subject.group_id === targetGroupId) {
+        return;
+      }
+
+      const previousSubjects = subjects;
+      setSubjects((prev) =>
+        sortSubjects(
+          prev.map((item) =>
+            item.id === subject.id
+              ? { ...item, group_id: targetGroupId }
+              : item,
+          ),
+        ),
+      );
+
+      try {
+        const supabase = createClient();
+        const updated = await setSubjectGroup(
+          supabase,
+          subject.id,
+          targetGroupId,
+        );
         setSubjects((prev) =>
           sortSubjects(
-            prev.map((item) =>
-              item.id === subject.id ? { ...item, archived: subject.archived } : item,
-            ),
+            prev.map((item) => (item.id === subject.id ? updated : item)),
           ),
         );
+
+        const targetGroupName = targetGroupId
+          ? groups.find((g) => g.id === targetGroupId)?.name
+          : null;
+        toast.success(
+          targetGroupName
+            ? `"${subject.name}" movida para "${targetGroupName}".`
+            : `"${subject.name}" movida para "Sem grupo".`,
+        );
+      } catch (err) {
+        console.error("[subjects-group]", err);
+        setSubjects(previousSubjects);
         toast.error(
           formatSupabaseError(
             err,
-            "Não foi possível atualizar o status da matéria.",
+            "Não foi possível mover a matéria para o grupo.",
           ),
         );
       }
     },
-    [],
+    [groups, subjects],
   );
 
   const activeSubjects = React.useMemo(
@@ -184,13 +333,18 @@ export function useSubjects() {
 
   return {
     subjects,
+    groups,
     activeSubjects,
     archivedSubjects,
     loading,
     error,
-    refetch: fetchSubjects,
+    refetch: fetchAll,
     create,
     update,
     toggleArchive,
+    createGroup,
+    renameGroup,
+    deleteGroup,
+    moveSubjectToGroup,
   };
 }

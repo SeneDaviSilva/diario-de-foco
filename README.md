@@ -4,7 +4,7 @@ Um web app (**PWA instalável no PC e no celular**) de diário de estudos com Po
 
 ## Funcionalidades
 
-- **Matérias:** criar, editar e arquivar com nome, cor, ícone e meta semanal em horas.
+- **Matérias:** criar, editar, arquivar e **empacotar em grupos** (criar, renomear, recolher/expandir e mover matérias entre pacotes) com nome, cor, ícone e meta semanal em horas.
 - **Tarefas:** vinculadas a matérias, com prioridade, prazo, pomodoros estimados, visão em **Lista** e **Quadro Kanban** (arrastar e soltar no desktop + menu rápido *"Mover para..."* no celular), filtros, destaque de atrasadas, botão **"Estudar agora"** e exclusão com **"Desfazer"**.
 - **Pomodoro & Cronômetro livre:** motor puro baseado em timestamps (preciso em segundo plano, ao recarregar ou fechar e reabrir o app), pausa/retomada acumuladas, ciclos até pausa longa, som (Web Audio API), notificações do navegador, tempo no título da aba, atalho **`Espaço`**, modo foco em tela cheia e salvamento idempotente (`client_id`).
 - **Diário:** modal opcional pós-foco (*O que estudei?*, *Dificuldades*, nota de foco 1–5), linha do tempo agrupada por dia no fuso local, busca sem acentos, filtros, lançamento/edição manual e exclusão com **"Desfazer"**.
@@ -88,6 +88,7 @@ Execute os scripts em `supabase/sql/` **nesta ordem exata** pelo SQL Editor do S
 1. `supabase/sql/01_schema.sql` — cria `subjects`, `tasks`, `study_sessions` e `user_settings`.
 2. `supabase/sql/02_rls.sql` — concede permissões, habilita RLS e cria políticas por usuário.
 3. `supabase/sql/03_indexes_and_triggers.sql` — cria índices, unicidade de idempotência (`client_id`), `updated_at`, trigger automático de `user_settings` e `notify pgrst, 'reload schema'`.
+4. `supabase/sql/04_subject_groups.sql` — cria `subject_groups` (grupos/pacotes de matérias) e adiciona `group_id` opcional em `subjects`.
 
 No painel do Supabase em **Authentication → URL Configuration**, configure:
 

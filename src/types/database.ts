@@ -14,10 +14,38 @@ export type ThemePreference = "system" | "light" | "dark";
 export interface Database {
   public: {
     Tables: {
+      subject_groups: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          position: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          name: string;
+          position?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          name?: string;
+          position?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       subjects: {
         Row: {
           id: string;
           user_id: string;
+          group_id: string | null;
           name: string;
           color: string;
           icon: string;
@@ -29,6 +57,7 @@ export interface Database {
         Insert: {
           id?: string;
           user_id: string;
+          group_id?: string | null;
           name: string;
           color?: string;
           icon?: string;
@@ -40,6 +69,7 @@ export interface Database {
         Update: {
           id?: string;
           user_id?: string;
+          group_id?: string | null;
           name?: string;
           color?: string;
           icon?: string;
@@ -48,7 +78,15 @@ export interface Database {
           created_at?: string;
           updated_at?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "subjects_group_id_fkey";
+            columns: ["group_id"];
+            isOneToOne: false;
+            referencedRelation: "subject_groups";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       tasks: {
         Row: {
@@ -234,6 +272,7 @@ export interface Database {
   };
 }
 
+export type SubjectGroup = Database["public"]["Tables"]["subject_groups"]["Row"];
 export type Subject = Database["public"]["Tables"]["subjects"]["Row"];
 export type Task = Database["public"]["Tables"]["tasks"]["Row"];
 export type StudySession = Database["public"]["Tables"]["study_sessions"]["Row"];

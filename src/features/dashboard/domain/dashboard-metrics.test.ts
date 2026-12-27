@@ -50,6 +50,7 @@ function makeSubject(
   return {
     id,
     user_id: "u-1",
+    group_id: null,
     name,
     color,
     icon: "book-open",

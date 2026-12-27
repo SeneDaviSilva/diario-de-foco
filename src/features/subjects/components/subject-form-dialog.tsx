@@ -15,9 +15,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { formatSupabaseError } from "@/lib/supabase/errors";
 import { cn } from "@/lib/utils";
-import type { Subject } from "@/types/database";
+import type { Subject, SubjectGroup } from "@/types/database";
 import { SUBJECT_COLORS, SUBJECT_ICONS } from "../constants";
 import { minutesToHours } from "../domain/subject-helpers";
 import { subjectFormSchema, type SubjectFormInput } from "../schemas";
@@ -26,16 +27,26 @@ interface SubjectFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   subject: Subject | null;
+  groups: SubjectGroup[];
+  defaultGroupId?: string | null;
   onSubmit: (values: SubjectFormInput) => Promise<void>;
 }
 
 interface InnerFormProps {
   subject: Subject | null;
+  groups: SubjectGroup[];
+  defaultGroupId?: string | null;
   onCancel: () => void;
   onSubmit: (values: SubjectFormInput) => Promise<void>;
 }
 
-function SubjectFormInner({ subject, onCancel, onSubmit }: InnerFormProps) {
+function SubjectFormInner({
+  subject,
+  groups,
+  defaultGroupId,
+  onCancel,
+  onSubmit,
+}: InnerFormProps) {
   const [submitError, setSubmitError] = React.useState<string | null>(null);
 
   const {
@@ -48,6 +59,7 @@ function SubjectFormInner({ subject, onCancel, onSubmit }: InnerFormProps) {
     resolver: zodResolver(subjectFormSchema),
     defaultValues: {
       name: subject?.name ?? "",
+      groupId: subject ? (subject.group_id ?? "") : (defaultGroupId ?? ""),
       color: subject?.color ?? SUBJECT_COLORS[0].hex,
       icon: subject?.icon ?? SUBJECT_ICONS[0].name,
       weeklyGoalHours: subject ? minutesToHours(subject.weekly_goal_minutes) : 4,
@@ -96,6 +108,20 @@ function SubjectFormInner({ subject, onCancel, onSubmit }: InnerFormProps) {
           <p className="text-xs text-destructive">{errors.name.message}</p>
         ) : null}
       </div>
+
+      {groups.length > 0 ? (
+        <div className="space-y-2">
+          <Label htmlFor="subject-group">Grupo (opcional)</Label>
+          <Select id="subject-group" {...register("groupId")}>
+            <option value="">Sem grupo</option>
+            {groups.map((group) => (
+              <option key={group.id} value={group.id}>
+                {group.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+      ) : null}
 
       <div className="space-y-2">
         <Label>Cor</Label>
@@ -219,6 +245,8 @@ export function SubjectFormDialog({
   open,
   onOpenChange,
   subject,
+  groups,
+  defaultGroupId,
   onSubmit,
 }: SubjectFormDialogProps) {
   return (
@@ -229,13 +257,15 @@ export function SubjectFormDialog({
             {subject ? "Editar matéria" : "Nova matéria"}
           </DialogTitle>
           <DialogDescription>
-            Defina nome, cor, ícone e sua meta semanal de estudo.
+            Defina nome, grupo, cor, ícone e sua meta semanal de estudo.
           </DialogDescription>
         </DialogHeader>
         {open ? (
           <SubjectFormInner
-            key={subject?.id ?? "new"}
+            key={subject?.id ?? `new-${defaultGroupId ?? "none"}`}
             subject={subject}
+            groups={groups}
+            defaultGroupId={defaultGroupId}
             onCancel={() => onOpenChange(false)}
             onSubmit={async (values) => {
               await onSubmit(values);

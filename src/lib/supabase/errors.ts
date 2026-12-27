@@ -31,6 +31,15 @@ export function formatSupabaseError(error: unknown, fallback: string): string {
   const normalizedMessage = (message ?? "").toLowerCase();
 
   if (
+    code === "42703" ||
+    code === "PGRST204" ||
+    normalizedMessage.includes("subject_groups") ||
+    normalizedMessage.includes("group_id")
+  ) {
+    return "Estrutura de grupos ainda não criada no Supabase. Execute o script supabase/sql/04_subject_groups.sql no SQL Editor do Supabase.";
+  }
+
+  if (
     code === "42P01" ||
     code === "PGRST205" ||
     normalizedMessage.includes("could not find the table") ||

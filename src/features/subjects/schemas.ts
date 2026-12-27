@@ -6,6 +6,7 @@ export const subjectFormSchema = z.object({
     .trim()
     .min(1, "Informe o nome da matéria.")
     .max(80, "Use no máximo 80 caracteres."),
+  groupId: z.string(),
   color: z
     .string()
     .regex(/^#[0-9A-Fa-f]{6}$/, "Escolha uma cor válida."),
@@ -20,4 +21,13 @@ export const subjectFormSchema = z.object({
     .max(168, "A semana tem no máximo 168 horas."),
 });
 
+export const subjectGroupFormSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Informe o nome do grupo.")
+    .max(80, "Use no máximo 80 caracteres."),
+});
+
 export type SubjectFormInput = z.infer<typeof subjectFormSchema>;
+export type SubjectGroupFormInput = z.infer<typeof subjectGroupFormSchema>;
