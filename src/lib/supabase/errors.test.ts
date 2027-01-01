@@ -40,6 +40,22 @@ describe("formatSupabaseError", () => {
     ).toMatch(/sessão ou chave/i);
   });
 
+  it("explains missing books table with 06_books.sql", () => {
+    expect(
+      formatSupabaseError(
+        { code: "PGRST205", message: "Could not find the table 'public.books'" },
+        "Erro",
+      ),
+    ).toMatch(/06_books\.sql/i);
+
+    expect(
+      formatSupabaseError(
+        { code: "42P01", message: 'relation "public.books" does not exist' },
+        "Erro",
+      ),
+    ).toMatch(/06_books\.sql/i);
+  });
+
   it("explains missing position column with 05_subject_ordering.sql", () => {
     expect(
       formatSupabaseError(

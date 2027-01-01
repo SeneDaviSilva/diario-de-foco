@@ -1,5 +1,10 @@
+import {
+  buildBookObsidianMarkdown,
+  toSafeBookFileName,
+} from "@/features/books/domain/book-helpers";
 import { getLocalDateKey } from "@/lib/date";
 import type {
+  Book,
   StudySession,
   Subject,
   SubjectGroup,
@@ -29,6 +34,7 @@ export interface ObsidianVaultSyncPlan {
     mocs: number;
     dailyLogs: number;
     errorCards: number;
+    books: number;
   };
 }
 
@@ -277,6 +283,7 @@ export interface BuildObsidianVaultSyncPlanParams {
   groups: readonly SubjectGroup[];
   tasks: readonly Task[];
   sessions: readonly StudySession[];
+  books?: readonly Book[];
 }
 
 export function buildObsidianVaultSyncPlan({
@@ -284,6 +291,7 @@ export function buildObsidianVaultSyncPlan({
   groups,
   tasks,
   sessions,
+  books = [],
 }: BuildObsidianVaultSyncPlanParams): ObsidianVaultSyncPlan {
   const groupNameMap = new Map(groups.map((group) => [group.id, group.name]));
   const subjectMap = new Map(subjects.map((subject) => [subject.id, subject]));
@@ -293,6 +301,7 @@ export function buildObsidianVaultSyncPlan({
   let mocs = 0;
   let dailyLogs = 0;
   let errorCards = 0;
+  let syncedBooks = 0;
 
   for (const subject of subjects) {
     const groupName = subject.group_id
@@ -367,8 +376,21 @@ export function buildObsidianVaultSyncPlan({
     errorCards += 1;
   }
 
+  const activeBooks = books.filter((book) => !book.deleted_at);
+  for (const book of activeBooks) {
+    const subjectName = book.subject_id
+      ? (subjectMap.get(book.subject_id)?.name ?? null)
+      : null;
+    ops.push({
+      path: `06_Biblioteca/${toSafeBookFileName(book.title)}.md`,
+      content: buildBookObsidianMarkdown(book, subjectName),
+      mode: "overwrite",
+    });
+    syncedBooks += 1;
+  }
+
   return {
     ops,
-    summary: { mocs, dailyLogs, errorCards },
+    summary: { mocs, dailyLogs, errorCards, books: syncedBooks },
   };
 }

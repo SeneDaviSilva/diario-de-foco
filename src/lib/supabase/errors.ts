@@ -47,6 +47,13 @@ export function formatSupabaseError(error: unknown, fallback: string): string {
   }
 
   if (
+    (code === "42P01" || code === "PGRST205") &&
+    normalizedMessage.includes("books")
+  ) {
+    return "Tabela de livros ainda não criada no Supabase. Execute o script supabase/sql/06_books.sql no SQL Editor do Supabase.";
+  }
+
+  if (
     code === "42P01" ||
     code === "PGRST205" ||
     normalizedMessage.includes("could not find the table") ||

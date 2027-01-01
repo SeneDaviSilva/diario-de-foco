@@ -16,6 +16,7 @@ import {
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import {
   Archive,
+  BookMarked,
   BookOpen,
   FolderPlus,
   Loader2,
@@ -29,13 +30,17 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { BookFormDialog } from "@/features/books/components/book-form-dialog";
+import { BookReaderDialog } from "@/features/books/components/book-reader-dialog";
+import { BooksShelfView } from "@/features/books/components/books-shelf-view";
+import { useBooks } from "@/features/books/hooks/use-books";
 import {
   getConnectedVaultDirectoryName,
   subscribeObsidianVaultChange,
   syncObsidianVaultFromSupabase,
 } from "@/features/settings/lib/obsidian-fs-sync";
 import { cn } from "@/lib/utils";
-import type { Subject, SubjectGroup } from "@/types/database";
+import type { Book, Subject, SubjectGroup } from "@/types/database";
 import {
   filterSubjects,
   groupSubjectsByGroup,
@@ -56,7 +61,7 @@ import { SubjectFiltersBar } from "./subject-filters-bar";
 import { SubjectFormDialog } from "./subject-form-dialog";
 import { SubjectGroupDialog } from "./subject-group-dialog";
 
-type SubjectTab = "active" | "archived";
+type SubjectTab = "active" | "books" | "archived";
 
 const SORT_STORAGE_KEY = "diario-de-foco:subjects-sort";
 const SORT_CHANGE_EVENT = "diario-de-foco:subjects-sort-change";
@@ -102,6 +107,7 @@ function subscribeSubjectSort(callback: () => void): () => void {
 
 export function SubjectsView() {
   const {
+    subjects,
     groups,
     activeSubjects,
     archivedSubjects,
@@ -119,6 +125,19 @@ export function SubjectsView() {
     moveSubjectToGroup,
     moveAndReorderSubject,
   } = useSubjects();
+
+  const {
+    books,
+    loading: booksLoading,
+    error: booksError,
+    refetch: refetchBooks,
+    create: createBook,
+    update: updateBook,
+    startReading: startReadingBook,
+    advancePages: advanceBookPages,
+    markCompleted: markBookCompleted,
+    remove: removeBook,
+  } = useBooks();
 
   const sortBy = React.useSyncExternalStore(
     subscribeSubjectSort,
@@ -154,6 +173,10 @@ export function SubjectsView() {
   >({});
   const [obsidianConnected, setObsidianConnected] = React.useState(false);
   const [syncingObsidian, setSyncingObsidian] = React.useState(false);
+
+  const [bookDialogOpen, setBookDialogOpen] = React.useState(false);
+  const [editingBook, setEditingBook] = React.useState<Book | null>(null);
+  const [readingBook, setReadingBook] = React.useState<Book | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -209,6 +232,11 @@ export function SubjectsView() {
   const groupNameMap = React.useMemo(
     () => new Map(groups.map((item) => [item.id, item.name])),
     [groups],
+  );
+
+  const subjectByIdMap = React.useMemo(
+    () => new Map(subjects.map((item) => [item.id, item])),
+    [subjects],
   );
 
   const effectiveGroupFilter = React.useMemo(() => {
@@ -298,6 +326,16 @@ export function SubjectsView() {
     setGroupDialogOpen(true);
   };
 
+  const openCreateBook = () => {
+    setEditingBook(null);
+    setBookDialogOpen(true);
+  };
+
+  const openEditBook = (book: Book) => {
+    setEditingBook(book);
+    setBookDialogOpen(true);
+  };
+
   const toggleGroupCollapsed = (groupId: string) => {
     setCollapsedGroupIds((prev) => ({
       ...prev,
@@ -363,7 +401,7 @@ export function SubjectsView() {
     <div className="space-y-6">
       <PageHeader
         title="Matérias"
-        description="Empacote matérias em grupos, arraste para reordenar, filtre e defina metas semanais em horas."
+        description="Organize matérias em grupos, arraste para reordenar e registre seus livros lidos com resumos."
         action={
           <div className="flex flex-wrap items-center gap-2">
             {obsidianConnected ? (
@@ -391,6 +429,14 @@ export function SubjectsView() {
             </Button>
             <Button
               type="button"
+              variant="outline"
+              onClick={openCreateBook}
+            >
+              <BookMarked className="size-4 text-focus-strong" aria-hidden="true" />
+              Novo livro
+            </Button>
+            <Button
+              type="button"
               variant="focus"
               onClick={() => openCreateSubject(null)}
             >
@@ -401,11 +447,11 @@ export function SubjectsView() {
         }
       />
 
-      {/* Filtro Ativas / Arquivadas */}
+      {/* Filtro Ativas / Livros / Arquivadas */}
       <div
         role="tablist"
-        aria-label="Filtrar matérias por status"
-        className="inline-flex rounded-xl border border-border bg-surface-subtle p-1"
+        aria-label="Filtrar matérias e livros"
+        className="inline-flex flex-wrap rounded-xl border border-border bg-surface-subtle p-1"
       >
         <button
           type="button"
@@ -422,6 +468,25 @@ export function SubjectsView() {
           <span>Ativas</span>
           <span className="font-timer rounded-full bg-surface-subtle px-2 py-0.5 text-xs text-muted-foreground">
             {activeSubjects.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "books"}
+          onClick={() => setTab("books")}
+          className={cn(
+            "inline-flex cursor-pointer items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors",
+            tab === "books"
+              ? "bg-card text-foreground shadow-xs"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <BookMarked className="size-3.5" aria-hidden="true" />
+          <span>Livros</span>
+          <span className="font-timer rounded-full bg-surface-subtle px-2 py-0.5 text-xs text-muted-foreground">
+            {books.length}
           </span>
         </button>
 
@@ -470,7 +535,24 @@ export function SubjectsView() {
         />
       ) : null}
 
-      {loading ? (
+      {tab === "books" ? (
+        <BooksShelfView
+          books={books}
+          subjects={subjects}
+          loading={booksLoading}
+          error={booksError}
+          onRefetch={() => void refetchBooks()}
+          onCreateBook={openCreateBook}
+          onReadBook={setReadingBook}
+          onEditBook={openEditBook}
+          onDeleteBook={(book) => void removeBook(book)}
+          onStartReading={(book) => void startReadingBook(book)}
+          onAdvancePages={(book, delta) =>
+            void advanceBookPages(book, delta, openEditBook)
+          }
+          onCompleteBook={(book) => void markBookCompleted(book, openEditBook)}
+        />
+      ) : loading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 3 }).map((_, index) => (
             <Card key={index}>
@@ -682,6 +764,34 @@ export function SubjectsView() {
         }}
         onArchive={(target) => void toggleArchive(target)}
         onConfirmDelete={remove}
+      />
+
+      <BookFormDialog
+        open={bookDialogOpen}
+        onOpenChange={setBookDialogOpen}
+        book={editingBook}
+        subjects={subjects}
+        onSubmit={async (values) => {
+          if (editingBook) {
+            await updateBook(editingBook.id, values);
+          } else {
+            await createBook(values);
+            setTab("books");
+          }
+        }}
+      />
+
+      <BookReaderDialog
+        book={readingBook}
+        subject={
+          readingBook?.subject_id
+            ? subjectByIdMap.get(readingBook.subject_id)
+            : undefined
+        }
+        onOpenChange={(open) => {
+          if (!open) setReadingBook(null);
+        }}
+        onEdit={openEditBook}
       />
     </div>
   );

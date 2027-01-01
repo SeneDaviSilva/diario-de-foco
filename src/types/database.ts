@@ -10,6 +10,7 @@ export type TaskPriority = "low" | "medium" | "high";
 export type TaskStatus = "pending" | "in_progress" | "completed";
 export type SessionType = "pomodoro" | "stopwatch" | "manual";
 export type ThemePreference = "system" | "light" | "dark";
+export type BookStatus = "to_read" | "reading" | "completed";
 
 export interface Database {
   public: {
@@ -219,6 +220,77 @@ export interface Database {
           },
         ];
       };
+      books: {
+        Row: {
+          id: string;
+          user_id: string;
+          subject_id: string | null;
+          title: string;
+          author: string | null;
+          status: BookStatus;
+          cover_color: string;
+          total_pages: number | null;
+          current_page: number;
+          rating: number | null;
+          started_at: string | null;
+          finished_at: string | null;
+          summary: string | null;
+          key_takeaways: string | null;
+          favorite_quotes: string | null;
+          deleted_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          subject_id?: string | null;
+          title: string;
+          author?: string | null;
+          status?: BookStatus;
+          cover_color?: string;
+          total_pages?: number | null;
+          current_page?: number;
+          rating?: number | null;
+          started_at?: string | null;
+          finished_at?: string | null;
+          summary?: string | null;
+          key_takeaways?: string | null;
+          favorite_quotes?: string | null;
+          deleted_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          subject_id?: string | null;
+          title?: string;
+          author?: string | null;
+          status?: BookStatus;
+          cover_color?: string;
+          total_pages?: number | null;
+          current_page?: number;
+          rating?: number | null;
+          started_at?: string | null;
+          finished_at?: string | null;
+          summary?: string | null;
+          key_takeaways?: string | null;
+          favorite_quotes?: string | null;
+          deleted_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "books_subject_id_fkey";
+            columns: ["subject_id"];
+            isOneToOne: false;
+            referencedRelation: "subjects";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       user_settings: {
         Row: {
           user_id: string;
@@ -279,4 +351,5 @@ export type SubjectGroup = Database["public"]["Tables"]["subject_groups"]["Row"]
 export type Subject = Database["public"]["Tables"]["subjects"]["Row"];
 export type Task = Database["public"]["Tables"]["tasks"]["Row"];
 export type StudySession = Database["public"]["Tables"]["study_sessions"]["Row"];
+export type Book = Database["public"]["Tables"]["books"]["Row"];
 export type UserSettings = Database["public"]["Tables"]["user_settings"]["Row"];

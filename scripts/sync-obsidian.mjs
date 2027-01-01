@@ -409,6 +409,96 @@ function buildDifficultyErrorMarkdown(session, subjectName, taskTitle, dateKey) 
   return lines.join("\n");
 }
 
+function buildBookMarkdown(book, subjectName) {
+  const statusMap = {
+    completed: { yaml: "lido", label: "Lido" },
+    reading: { yaml: "lendo", label: "Lendo" },
+    to_read: { yaml: "quero-ler", label: "Quero ler" },
+  };
+  const statusInfo = statusMap[book.status] ?? statusMap.to_read;
+  const cleanAuthor = book.author?.trim() || null;
+  const cleanSubject = subjectName?.trim() || null;
+  const cleanSummary = book.summary?.trim() || null;
+  const takeaways = book.key_takeaways
+    ? book.key_takeaways
+        .split(/\r?\n/)
+        .map((line) => line.trim().replace(/^[-*•]\s+/, ""))
+        .filter((line) => line.length > 0)
+    : [];
+  const quotes = book.favorite_quotes
+    ? book.favorite_quotes
+        .split(/\r?\n\s*\r?\n|\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0)
+    : [];
+
+  const yamlLines = [
+    "---",
+    "tipo: livro",
+    `titulo: ${escapeYamlString(book.title)}`,
+    ...(cleanAuthor ? [`autor: ${escapeYamlString(cleanAuthor)}`] : []),
+    `status: ${statusInfo.yaml}`,
+    ...(cleanSubject
+      ? [`materia: "[[${getSubjectMocPaths(cleanSubject).mocLinkName}]]"`]
+      : []),
+    ...(book.rating !== null ? [`nota: ${book.rating}`] : []),
+    ...(book.total_pages && book.total_pages > 0
+      ? [`paginas: ${book.total_pages}`]
+      : []),
+    ...(book.started_at ? [`iniciado_em: ${book.started_at}`] : []),
+    ...(book.finished_at ? [`concluido_em: ${book.finished_at}`] : []),
+    `diario_de_foco_id: ${escapeYamlString(book.id)}`,
+    "tags:",
+    "  - livro",
+    "---",
+  ];
+
+  const metaParts = [
+    ...(cleanAuthor ? [`**Autor:** ${cleanAuthor}`] : []),
+    `**Status:** ${statusInfo.label}`,
+    ...(book.rating !== null ? [`**Nota:** ${book.rating}/5`] : []),
+    ...(cleanSubject
+      ? [
+          `**Matéria:** [[${getSubjectMocPaths(cleanSubject).mocLinkName}|${cleanSubject}]]`,
+        ]
+      : []),
+  ];
+
+  const bodyLines = [
+    "",
+    `# ${book.title}`,
+    "",
+    "> [!info] Ficha de leitura",
+    `> ${metaParts.join(" · ")}`,
+    "",
+    "Voltar para [[Home_Estudos|Painel de Estudos]].",
+  ];
+
+  if (cleanSummary) {
+    bodyLines.push("", "## O que eu entendi", "", cleanSummary);
+  }
+  if (takeaways.length > 0) {
+    bodyLines.push(
+      "",
+      "## Principais aprendizados",
+      "",
+      ...takeaways.map((item) => `- ${item}`),
+    );
+  }
+  if (quotes.length > 0) {
+    bodyLines.push(
+      "",
+      "## Trechos marcantes",
+      "",
+      ...quotes.flatMap((quote) => [`> ${quote}`, ""]),
+    );
+  } else {
+    bodyLines.push("");
+  }
+
+  return [...yamlLines, ...bodyLines].join("\n");
+}
+
 async function main() {
   const { supabaseUrl, supabaseAnonKey } = loadEnv();
   if (!supabaseUrl || !supabaseAnonKey) {
@@ -429,19 +519,21 @@ async function main() {
   const user = await authenticate(supabase);
   console.log(`Autenticado como ${user.email}. Buscando dados...`);
 
-  const [subjectsRes, groupsRes, tasksRes, sessionsRes] = await Promise.all([
-    supabase.from("subjects").select("*").order("name", { ascending: true }),
-    supabase
-      .from("subject_groups")
-      .select("*")
-      .order("position", { ascending: true }),
-    supabase.from("tasks").select("*").is("deleted_at", null),
-    supabase
-      .from("study_sessions")
-      .select("*")
-      .is("deleted_at", null)
-      .order("started_at", { ascending: true }),
-  ]);
+  const [subjectsRes, groupsRes, tasksRes, sessionsRes, booksRes] =
+    await Promise.all([
+      supabase.from("subjects").select("*").order("name", { ascending: true }),
+      supabase
+        .from("subject_groups")
+        .select("*")
+        .order("position", { ascending: true }),
+      supabase.from("tasks").select("*").is("deleted_at", null),
+      supabase
+        .from("study_sessions")
+        .select("*")
+        .is("deleted_at", null)
+        .order("started_at", { ascending: true }),
+      supabase.from("books").select("*").is("deleted_at", null),
+    ]);
 
   if (subjectsRes.error) throw subjectsRes.error;
   if (groupsRes.error) throw groupsRes.error;
@@ -452,6 +544,7 @@ async function main() {
   const groups = groupsRes.data ?? [];
   const tasks = tasksRes.data ?? [];
   const sessions = sessionsRes.data ?? [];
+  const books = booksRes.error ? [] : (booksRes.data ?? []);
 
   const groupNameMap = new Map(groups.map((g) => [g.id, g.name]));
   const subjectMap = new Map(subjects.map((s) => [s.id, s]));
@@ -516,6 +609,18 @@ async function main() {
     });
   }
 
+  for (const book of books) {
+    const subjectName = book.subject_id
+      ? (subjectMap.get(book.subject_id)?.name ?? null)
+      : null;
+    const safeTitle = toSafeObsidianSegment(book.title);
+    ops.push({
+      path: `06_Biblioteca/${safeTitle}.md`,
+      content: buildBookMarkdown(book, subjectName),
+      mode: "overwrite",
+    });
+  }
+
   let written = 0;
   let skipped = 0;
 
@@ -557,6 +662,7 @@ async function main() {
   console.log(
     `- Cards de dificuldade: ${ops.filter((o) => o.mode === "create-only").length}`,
   );
+  console.log(`- Livros (06_Biblioteca): ${books.length}`);
   console.log(`- Arquivos gravados: ${written} | Já atualizados: ${skipped}`);
 }
 

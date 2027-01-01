@@ -1,5 +1,6 @@
 "use client";
 
+import { listBooks } from "@/features/books/services/books-service";
 import { listStudySessions } from "@/features/journal/services/journal-service";
 import {
   listSubjectGroups,
@@ -75,6 +76,7 @@ export interface ObsidianSyncResult {
     mocs: number;
     dailyLogs: number;
     errorCards: number;
+    books: number;
   };
   message?: string;
 }
@@ -342,11 +344,12 @@ export async function syncObsidianVaultFromSupabase(options: {
       };
     }
 
-    const [subjects, groups, tasks, sessions] = await Promise.all([
+    const [subjects, groups, tasks, sessions, books] = await Promise.all([
       listSubjects(supabase),
       listSubjectGroups(supabase),
       listTasks(supabase),
       listStudySessions(supabase),
+      listBooks(supabase).catch(() => []),
     ]);
 
     const plan = buildObsidianVaultSyncPlan({
@@ -354,6 +357,7 @@ export async function syncObsidianVaultFromSupabase(options: {
       groups,
       tasks,
       sessions,
+      books,
     });
 
     let written = 0;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type {
+  Book,
   StudySession,
   Subject,
   SubjectGroup,
@@ -194,19 +195,51 @@ describe("obsidian-sync-plan", () => {
     );
   });
 
-  it("builds complete sync plan with merge-frontmatter MOCs, overwrite daily logs, and create-only error cards", () => {
+  it("builds complete sync plan with merge-frontmatter MOCs, overwrite daily logs, create-only error cards, and library notes", () => {
+    const books: Book[] = [
+      {
+        id: "book-1",
+        user_id: "u-1",
+        subject_id: "sub-java",
+        title: "Código Limpo",
+        author: "Robert Martin",
+        status: "completed",
+        cover_color: "#E5533D",
+        total_pages: 425,
+        current_page: 425,
+        rating: 5,
+        started_at: "2026-11-01",
+        finished_at: "2026-12-10",
+        summary: "Funções pequenas e nomes claros.",
+        key_takeaways: "- Nomes importam",
+        favorite_quotes: null,
+        deleted_at: null,
+        created_at: "",
+        updated_at: "",
+      },
+    ];
+
     const plan = buildObsidianVaultSyncPlan({
       subjects: SUBJECTS,
       groups: GROUPS,
       tasks: TASKS,
       sessions: SESSIONS,
+      books,
     });
 
     expect(plan.summary).toEqual({
       mocs: 2,
       dailyLogs: 1,
       errorCards: 1,
+      books: 1,
     });
+
+    const bookNote = plan.ops.find(
+      (op) => op.path === "06_Biblioteca/Código_Limpo.md",
+    );
+    expect(bookNote?.mode).toBe("overwrite");
+    expect(bookNote?.content).toContain("tipo: livro");
+    expect(bookNote?.content).toContain('materia: "[[_Java_MOC]]"');
 
     const javaMoc = plan.ops.find(
       (op) => op.path === "01_Materias/Java/_Java_MOC.md",
