@@ -238,21 +238,11 @@ export function useSubjects() {
       name: string;
       initialSubjectIds: readonly string[];
     }) => {
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) {
-        throw new Error("Você precisa estar conectado para criar um grupo.");
-      }
-
       const currentGroups =
         queryClient.getQueryData<SubjectGroup[]>(queryKeys.subjectGroups.all) ??
         [];
       return createSubjectGroup(
-        supabase,
-        user.id,
+        createClient(),
         variables.name,
         currentGroups.length,
         variables.initialSubjectIds,
@@ -264,14 +254,19 @@ export function useSubjects() {
         (prev = []) => sortSubjectGroups([...prev, created]),
       );
       if (variables.initialSubjectIds.length > 0) {
-        const movedIds = new Set(variables.initialSubjectIds);
+        const positionById = new Map(
+          variables.initialSubjectIds.map((id, index) => [id, index]),
+        );
         queryClient.setQueryData<Subject[]>(
           queryKeys.subjects.all,
           (prev = []) =>
             sortSubjects(
-              prev.map((item) =>
-                movedIds.has(item.id) ? { ...item, group_id: created.id } : item,
-              ),
+              prev.map((item) => {
+                const nextPos = positionById.get(item.id);
+                return nextPos !== undefined
+                  ? { ...item, group_id: created.id, position: nextPos }
+                  : item;
+              }),
             ),
         );
       }

@@ -40,6 +40,29 @@ describe("formatSupabaseError", () => {
     ).toMatch(/sessão ou chave/i);
   });
 
+  it("explains missing atomic operation RPCs with 08_atomic_operations_rpc.sql", () => {
+    expect(
+      formatSupabaseError(
+        {
+          code: "PGRST202",
+          message: "Could not find the function public.reorder_tasks_atomic",
+        },
+        "Erro",
+      ),
+    ).toMatch(/08_atomic_operations_rpc\.sql/i);
+
+    expect(
+      formatSupabaseError(
+        {
+          code: "42883",
+          message:
+            "function public.create_subject_group_with_subjects does not exist",
+        },
+        "Erro",
+      ),
+    ).toMatch(/08_atomic_operations_rpc\.sql/i);
+  });
+
   it("explains missing delete_subject_atomic RPC with 07_delete_subject_rpc.sql", () => {
     expect(
       formatSupabaseError(

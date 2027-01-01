@@ -32,6 +32,16 @@ export function formatSupabaseError(error: unknown, fallback: string): string {
 
   if (
     (code === "PGRST202" || code === "42883") &&
+    (normalizedMessage.includes("reorder_tasks_atomic") ||
+      normalizedMessage.includes("reorder_subjects_atomic") ||
+      normalizedMessage.includes("reorder_subject_groups_atomic") ||
+      normalizedMessage.includes("create_subject_group_with_subjects"))
+  ) {
+    return "Funções de operações atômicas ainda não criadas no Supabase. Execute o script supabase/sql/08_atomic_operations_rpc.sql no SQL Editor do Supabase.";
+  }
+
+  if (
+    (code === "PGRST202" || code === "42883") &&
     normalizedMessage.includes("delete_subject_atomic")
   ) {
     return "Função de exclusão atômica ainda não criada no Supabase. Execute o script supabase/sql/07_delete_subject_rpc.sql no SQL Editor do Supabase.";

@@ -97,6 +97,7 @@ Execute os scripts em `supabase/sql/` **nesta ordem exata** pelo SQL Editor do S
 5. `supabase/sql/05_subject_ordering.sql` — adiciona `position` em `subjects` para persistir a ordenação personalizada via arrastar e soltar, com preenchimento inicial seguro e índice composto.
 6. `supabase/sql/06_books.sql` — cria o enum `book_status` e a tabela `books` (estante de livros com progresso, avaliação, resumo, aprendizados e citações), com RLS, índices e trigger `updated_at`.
 7. `supabase/sql/07_delete_subject_rpc.sql` — cria a função Postgres `delete_subject_atomic` (`security invoker`) para excluir uma matéria (e opcionalmente suas sessões) em uma única transação atômica, respeitando RLS.
+8. `supabase/sql/08_atomic_operations_rpc.sql` — cria as funções Postgres `reorder_tasks_atomic`, `reorder_subjects_atomic`, `reorder_subject_groups_atomic` e `create_subject_group_with_subjects` (`security invoker`) para executar reordenação de Kanban, matérias/grupos e criação de grupo já com matérias em transação única.
 
 No painel do Supabase em **Authentication → URL Configuration**, configure:
 
@@ -125,7 +126,8 @@ supabase/sql/
 ├── 04_subject_groups.sql
 ├── 05_subject_ordering.sql
 ├── 06_books.sql
-└── 07_delete_subject_rpc.sql
+├── 07_delete_subject_rpc.sql
+└── 08_atomic_operations_rpc.sql
 src/
 ├── app/
 │   ├── (auth)/          # login, cadastro, esqueci-senha, redefinir-senha
@@ -207,7 +209,7 @@ Os hooks `use-tasks`, `use-subjects`, `use-journal`, `use-dashboard` e o compone
 1. Cada requisição protegida passa por `src/proxy.ts` → `updateSession()` (`src/lib/supabase/proxy.ts`).
 2. `updateSession()` chama `supabase.auth.getUser()` para validar e renovar os cookies de sessão no servidor, e delega a decisão de redirecionamento para `getAuthRedirect()` (`src/lib/supabase/route-rules.ts`).
 3. O Route Handler `src/app/auth/callback/route.ts` conclui confirmações de e-mail e recuperação de senha usando o client server-side.
-4. Todas as **6 tabelas** (`subjects`, `subject_groups`, `tasks`, `study_sessions`, `user_settings` e `books`) possuem **Row Level Security (RLS)** habilitada, garantindo que cada usuário autenticado acesse apenas registros cujo `user_id` corresponda à sua conta. Leituras potencialmente longas (`listStudySessions`, `listTasks` e `scripts/sync-obsidian.mjs`) usam paginação por `.range()` até esgotar os registros, e a exclusão de matéria roda em transação única via RPC `delete_subject_atomic` (`security invoker`). Os detalhes e a ordem exata de criação estão na seção [Banco de dados (Supabase SQL Editor)](#banco-de-dados-supabase-sql-editor) (`01_schema.sql` até `07_delete_subject_rpc.sql`).
+4. Todas as **6 tabelas** (`subjects`, `subject_groups`, `tasks`, `study_sessions`, `user_settings` e `books`) possuem **Row Level Security (RLS)** habilitada, garantindo que cada usuário autenticado acesse apenas registros cujo `user_id` corresponda à sua conta. Leituras potencialmente longas (`listStudySessions`, `listTasks` e `scripts/sync-obsidian.mjs`) usam paginação por `.range()` até esgotar os registros. Operações que alteram múltiplas linhas ou tabelas — exclusão de matéria (`delete_subject_atomic`), reordenação do Kanban (`reorder_tasks_atomic`), reordenação de matérias/grupos (`reorder_subjects_atomic`, `reorder_subject_groups_atomic`) e criação de grupo já com matérias (`create_subject_group_with_subjects`) — executam em transação única via RPC Postgres `security invoker`. Os detalhes e a ordem exata de criação estão na seção [Banco de dados (Supabase SQL Editor)](#banco-de-dados-supabase-sql-editor) (`01_schema.sql` até `08_atomic_operations_rpc.sql`).
 
 ### Timer por timestamps, fila offline e PWA
 
@@ -223,6 +225,7 @@ Os hooks `use-tasks`, `use-subjects`, `use-journal`, `use-dashboard` e o compone
 | **Feature-based em vez de Clean Architecture / DDD** | Mantém coesão por funcionalidade e regras puras testáveis em `domain/`, evitando boilerplate de camadas abstratas desnecessárias para o escopo atual. |
 | **Next.js 16 App Router com `src/proxy.ts`** | Acompanha a convenção oficial desta versão do Next.js (substituindo `middleware.ts`) e aproveita `cacheComponents: true` com separação clara entre rotas públicas `(auth)` e privadas `(app)`. |
 | **Supabase + RLS + SQL idempotente em `supabase/sql/`** | Elimina a necessidade de manter uma API intermediária para CRUD simples, delegando isolamento de dados ao próprio Postgres e permitindo aplicar mudanças de schema pelo SQL Editor com segurança na reexecução. |
+| **RPCs Postgres `security invoker` para operações compostas** | Garante atomicidade em exclusões, reordenações em lote e criação de grupo com matérias em uma única transação, mantendo o respeito às políticas RLS do usuário autenticado. |
 | **TanStack Query com query keys centralizadas** | Elimina `useEffect` repetidos e recargas redundantes entre rotas, padroniza mutações otimistas com rollback e garante limpeza completa do cache no logout (`queryClient.clear()`). |
 | **Motor de timer por timestamps + `client_id`** | Evita *drift* causado por throttling do navegador em segundo plano e garante idempotência no salvamento e reenvio de sessões offline. |
 | **Service Worker manual (`public/sw.js`)** | Entrega instalação PWA e fallback offline com código auditável e previsível, sem depender de plugins de bundler sujeitos a incompatibilidades com Turbopack. |

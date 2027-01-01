@@ -349,6 +349,32 @@ export interface Database {
         };
         Returns: undefined;
       };
+      reorder_tasks_atomic: {
+        Args: {
+          p_updates: Json;
+        };
+        Returns: undefined;
+      };
+      reorder_subjects_atomic: {
+        Args: {
+          p_updates: Json;
+        };
+        Returns: undefined;
+      };
+      reorder_subject_groups_atomic: {
+        Args: {
+          p_updates: Json;
+        };
+        Returns: undefined;
+      };
+      create_subject_group_with_subjects: {
+        Args: {
+          p_name: string;
+          p_position?: number;
+          p_subject_ids?: string[];
+        };
+        Returns: Database["public"]["Tables"]["subject_groups"]["Row"];
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

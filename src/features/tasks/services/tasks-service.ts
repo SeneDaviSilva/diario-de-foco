@@ -87,22 +87,22 @@ export async function applyTaskPositionUpdates(
   supabase: Client,
   updates: readonly TaskPositionUpdate[],
 ): Promise<void> {
-  await Promise.all(
-    updates.map(async (update) => {
-      const { error } = await supabase
-        .from("tasks")
-        .update({
-          status: update.status,
-          position: update.position,
-          completed_at: update.completed_at,
-        })
-        .eq("id", update.id);
+  if (updates.length === 0) {
+    return;
+  }
 
-      if (error) {
-        throw error;
-      }
-    }),
-  );
+  const { error } = await supabase.rpc("reorder_tasks_atomic", {
+    p_updates: updates.map((update) => ({
+      id: update.id,
+      status: update.status,
+      position: update.position,
+      completed_at: update.completed_at,
+    })),
+  });
+
+  if (error) {
+    throw error;
+  }
 }
 
 export async function softDeleteTask(

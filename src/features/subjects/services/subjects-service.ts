@@ -163,39 +163,41 @@ export async function applySubjectOrderUpdates(
   supabase: Client,
   updates: readonly SubjectOrderUpdate[],
 ): Promise<void> {
-  await Promise.all(
-    updates.map(async (update) => {
-      const { error } = await supabase
-        .from("subjects")
-        .update({
-          group_id: update.group_id,
-          position: update.position,
-        })
-        .eq("id", update.id);
+  if (updates.length === 0) {
+    return;
+  }
 
-      if (error) {
-        throw error;
-      }
-    }),
-  );
+  const { error } = await supabase.rpc("reorder_subjects_atomic", {
+    p_updates: updates.map((update) => ({
+      id: update.id,
+      group_id: update.group_id,
+      position: update.position,
+    })),
+  });
+
+  if (error) {
+    throw error;
+  }
 }
 
 export async function applySubjectGroupPositions(
   supabase: Client,
   updates: readonly GroupPositionUpdate[],
 ): Promise<void> {
-  await Promise.all(
-    updates.map(async (update) => {
-      const { error } = await supabase
-        .from("subject_groups")
-        .update({ position: update.position })
-        .eq("id", update.id);
+  if (updates.length === 0) {
+    return;
+  }
 
-      if (error) {
-        throw error;
-      }
-    }),
-  );
+  const { error } = await supabase.rpc("reorder_subject_groups_atomic", {
+    p_updates: updates.map((update) => ({
+      id: update.id,
+      position: update.position,
+    })),
+  });
+
+  if (error) {
+    throw error;
+  }
 }
 
 export async function listSubjectGroups(
@@ -216,37 +218,28 @@ export async function listSubjectGroups(
 
 export async function createSubjectGroup(
   supabase: Client,
-  userId: string,
   name: string,
   position: number,
   initialSubjectIds: readonly string[] = [],
 ): Promise<SubjectGroup> {
-  const { data: group, error } = await supabase
-    .from("subject_groups")
-    .insert({
-      user_id: userId,
-      name: name.trim(),
-      position,
-    })
-    .select()
-    .single();
+  const { data, error } = await supabase.rpc(
+    "create_subject_group_with_subjects",
+    {
+      p_name: name.trim(),
+      p_position: position,
+      p_subject_ids: [...initialSubjectIds],
+    },
+  );
 
   if (error) {
     throw error;
   }
 
-  if (initialSubjectIds.length > 0) {
-    const { error: moveError } = await supabase
-      .from("subjects")
-      .update({ group_id: group.id })
-      .in("id", [...initialSubjectIds]);
-
-    if (moveError) {
-      throw moveError;
-    }
+  if (!data) {
+    throw new Error("Não foi possível criar o grupo.");
   }
 
-  return group;
+  return data;
 }
 
 export async function renameSubjectGroup(
