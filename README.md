@@ -1,16 +1,17 @@
 # Diário de Foco
 
-Um web app (**PWA instalável no PC e no celular**) de diário de estudos com Pomodoro, organização de matérias e tarefas e acompanhamento de progresso — pensado para ser calmo, rápido e intuitivo (comece a estudar em até 2 cliques).
+Um web app (**PWA instalável no PC e no celular**) de diário de estudos com Pomodoro, organização de matérias, tarefas e livros lidos, além de acompanhamento de progresso — pensado para ser calmo, rápido e intuitivo (comece a estudar em até 2 cliques).
 
 ## Funcionalidades
 
-- **Matérias:** criar, editar, arquivar e **empacotar em grupos** (criar, renomear, recolher/expandir e mover matérias entre pacotes) com nome, cor, ícone e meta semanal em horas.
+- **Matérias & Grupos:** criar, editar, arquivar, excluir com confirmação segura, **empacotar em grupos** (criar, renomear, recolher/expandir, reordenar grupos e **arrastar e soltar** matérias dentro e entre grupos), além de busca sem acentos, filtro por grupo e 7 opções de ordenação (personalizada, alfabética/numérica natural, data de criação e meta semanal).
+- **Estante de Livros (em Matérias):** registro de livros com status (*Quero ler*, *Lendo*, *Lido*), lombada colorida, matéria vinculada opcional, avaliação (`1–5`), barra de progresso (`+10 págs` / `Concluir`), **fichamento opcional** (*O que eu entendi*, *Principais aprendizados*, *Trechos marcantes*), modo leitura, exclusão com *"Desfazer"* e exportação/sincronização em Markdown para o Obsidian (`06_Biblioteca/`).
 - **Tarefas:** vinculadas a matérias, com prioridade, prazo, pomodoros estimados, visão em **Lista** e **Quadro Kanban** (arrastar e soltar no desktop + menu rápido *"Mover para..."* no celular), filtros, destaque de atrasadas, botão **"Estudar agora"** e exclusão com **"Desfazer"**.
 - **Pomodoro & Cronômetro livre:** motor puro baseado em timestamps (preciso em segundo plano, ao recarregar ou fechar e reabrir o app), pausa/retomada acumuladas, ciclos até pausa longa, som (Web Audio API), notificações do navegador, tempo no título da aba, atalho **`Espaço`**, modo foco em tela cheia e salvamento idempotente (`client_id`).
 - **Diário:** modal opcional pós-foco (*O que estudei?*, *Dificuldades*, nota de foco 1–5), linha do tempo agrupada por dia no fuso local, busca sem acentos, filtros, lançamento/edição manual e exclusão com **"Desfazer"**.
 - **Dashboard:** KPIs (hoje, semana seg–dom, mês), botão grande **"Começar a focar"** / timer ao vivo, gráfico de horas por dia (7/14/30d), distribuição por matéria, progresso da meta diária e metas semanais, streak + recorde, mapa de calor anual, concluídas × pendentes, próximos prazos e atrasadas.
-- **Configurações & Exportação:** durações, auto-iniciar, meta diária, som/notificações, tema claro/escuro/sistema, instalação PWA e exportação em **CSV** (UTF-8 BOM para Excel), **JSON** e **Markdown (.md) compatível com Obsidian** (por dia no Diário ou histórico completo em Configurações).
-- **PWA & Offline:** manifest com atalhos, ícones instaláveis (`192`, `512` e `maskable`), Service Worker (`sw.js`) com fallback offline (`/offline.html`), aviso discreto de conexão perdida e fila local de reenvio automático para sessões concluídas sem internet.
+- **Configurações, Exportação & Obsidian:** durações, auto-iniciar, meta diária, som/notificações, tema claro/escuro/sistema, instalação PWA, exportação em **CSV** (UTF-8 BOM para Excel), **JSON** e **Markdown (.md) compatível com Obsidian**, além de sincronização com cofre local via File System Access API (no navegador) ou script local (`npm run sync:obsidian`).
+- **PWA & Offline:** manifest com atalhos, ícones instaláveis (`192`, `512` e `maskable`), Service Worker (`sw.js`) com fallback offline (`/offline.html`), aviso discreto de conexão perdida e fila local de reenvio para sessões concluídas sem internet.
 
 ## Regras de negócio
 
@@ -37,13 +38,14 @@ Um web app (**PWA instalável no PC e no celular**) de diário de estudos com Po
 - **Tailwind CSS v4** + componentes estilo **shadcn/ui (Radix)** + **lucide-react**
 - **Supabase** (Auth + Postgres com RLS)
 - **Zod** + **React Hook Form**
-- **@dnd-kit** (Kanban)
+- **@dnd-kit** (Kanban e ordenação de matérias)
 - **Recharts** (gráficos) + **next-themes** (tema claro/escuro)
 - **Vitest** + **Testing Library** (testes automatizados)
+- **GitHub Actions** (CI: lint, typecheck, testes e build)
 
 ## Pré-requisitos
 
-- **Node.js** 20+
+- **Node.js** 20+ *(CI executa em Node 22)*
 - **npm**
 - Projeto criado no [Supabase](https://supabase.com/dashboard)
 
@@ -75,11 +77,13 @@ Abra [http://localhost:3000](http://localhost:3000) no navegador.
 ### Comandos úteis
 
 - `npm run dev` — servidor de desenvolvimento
-- `npm test` — executa todos os testes automatizados (Vitest)
+- `npm test` — executa toda a suíte de testes automatizados (Vitest)
 - `npm run test:watch` — testes em modo observação
 - `npm run lint` — verificação ESLint
+- `npx tsc --noEmit` — checagem de tipos TypeScript sem emitir arquivos
 - `npm run build` — build de produção e checagem TypeScript
 - `npm start` — serve o build de produção (necessário para testar o PWA completo em `localhost:3000`)
+- `npm run sync:obsidian` — sincroniza matérias, diários, dificuldades e livros com o cofre local do Obsidian (usa o mesmo login do app)
 
 ## Banco de dados (Supabase SQL Editor)
 
@@ -89,24 +93,145 @@ Execute os scripts em `supabase/sql/` **nesta ordem exata** pelo SQL Editor do S
 2. `supabase/sql/02_rls.sql` — concede permissões, habilita RLS e cria políticas por usuário.
 3. `supabase/sql/03_indexes_and_triggers.sql` — cria índices, unicidade de idempotência (`client_id`), `updated_at`, trigger automático de `user_settings` e `notify pgrst, 'reload schema'`.
 4. `supabase/sql/04_subject_groups.sql` — cria `subject_groups` (grupos/pacotes de matérias) e adiciona `group_id` opcional em `subjects`.
+5. `supabase/sql/05_subject_ordering.sql` — adiciona `position` em `subjects` para persistir a ordenação personalizada via arrastar e soltar, com preenchimento inicial seguro e índice composto.
+6. `supabase/sql/06_books.sql` — cria o enum `book_status` e a tabela `books` (estante de livros com progresso, avaliação, resumo, aprendizados e citações), com RLS, índices e trigger `updated_at`.
 
 No painel do Supabase em **Authentication → URL Configuration**, configure:
 
 - **Site URL:** `http://localhost:3000` *(ou seu domínio de produção)*
 - **Redirect URLs:** `http://localhost:3000/auth/callback` *(adicione também `https://seu-dominio/auth/callback` após o deploy)*
 
+## Arquitetura
+
+### Padrão adotado
+
+O projeto adota **organização por funcionalidade (*feature-based*)** sobre o **Next.js 16 App Router** (`cacheComponents: true`). Cada domínio de negócio vive isolado em `src/features/<modulo>/`, separando regras puras (`domain/`) da camada de interface (`components/`), sem adicionar camadas formais de Clean Architecture ou DDD (repositórios abstratos, casos de uso genéricos, *mappers* desnecessários) que trariam complexidade acima do porte da aplicação.
+
+```text
+.github/workflows/
+└── ci.yml               # CI em push/PR: npm ci, lint, tsc --noEmit, test e build
+public/
+├── icons/               # ícones PWA (192, 512, maskable, apple-touch-icon, svg)
+├── offline.html         # fallback offline de navegação
+└── sw.js                # Service Worker manual (Network-First + Cache-First)
+scripts/
+└── sync-obsidian.mjs    # sincronização local 1-comando para o cofre do Obsidian
+supabase/sql/
+├── 01_schema.sql
+├── 02_rls.sql
+├── 03_indexes_and_triggers.sql
+├── 04_subject_groups.sql
+├── 05_subject_ordering.sql
+└── 06_books.sql
+src/
+├── app/
+│   ├── (auth)/          # login, cadastro, esqueci-senha, redefinir-senha
+│   ├── (app)/           # /, /foco, /tarefas, /materias, /diario, /configuracoes
+│   ├── auth/callback/   # Route Handler: troca code por sessão via cookies
+│   ├── manifest.ts      # /manifest.webmanifest (PWA)
+│   └── not-found.tsx    # página 404
+├── components/
+│   ├── ui/              # primitivos reutilizáveis (Radix + Tailwind)
+│   ├── layout/          # AppShell (Sidebar desktop + BottomNav mobile)
+│   └── shared/          # ThemeToggle, EmptyState, PageHeader, OfflineBanner, PwaRegister
+├── features/
+│   ├── auth/            # components, hooks, schemas e tradução de erros de auth
+│   ├── books/           # components, domain, hooks, services, schemas e constants
+│   ├── dashboard/       # components, domain e hooks (KPIs, Recharts, streak, heatmap)
+│   ├── journal/         # components, domain, hooks, services e schemas
+│   ├── settings/        # components, domain, lib (obsidian-fs-sync) e services
+│   ├── subjects/        # components, domain, hooks, services, schemas e constants
+│   ├── tasks/           # components, domain, hooks, services, schemas e constants
+│   └── timer/           # components, context, domain, services, store, audio e notifications
+├── lib/
+│   ├── supabase/        # client, server, proxy, env, errors e route-rules
+│   ├── date.ts          # utilitários de fuso local e semana começando na segunda
+│   ├── pwa-install-store.ts # captura global do evento beforeinstallprompt
+│   └── utils.ts         # cn(), formatação de relógio e durações
+├── types/
+│   └── database.ts      # tipos TypeScript do schema do Supabase
+└── proxy.ts             # proteção de rotas autenticadas (convenção Next.js 16)
+```
+
+### Papel de cada camada
+
+- **`src/app/`**: define rotas, layouts, metadados, tratamento de erro (`error.tsx`, `not-found.tsx`), `manifest.ts` e o Route Handler `/auth/callback`. Mantém as páginas enxutas, delegando a interface para componentes em `src/features/`.
+- **`src/features/<modulo>/`**:
+  - `components/`: componentes React de interface da funcionalidade.
+  - `hooks/`: orquestração de estado React, ciclo de vida e chamadas aos services.
+  - `services/`: comunicação direta com o Supabase (`select`, `insert`, `update`, `delete`).
+  - `domain/`: lógica pura e determinística (cálculos do timer, streak, heatmap, ordenação, filtros, exportadores CSV/JSON/Obsidian), testada diretamente com Vitest sem depender de DOM ou banco.
+  - `schemas.ts`: validação de formulários com Zod.
+  - Estruturas específicas: `timer/` usa `context/` (`TimerProvider`) e `store/` (`timer-store.ts` com `useSyncExternalStore`); `settings/` usa `lib/obsidian-fs-sync.ts` para integrar a File System Access API e o IndexedDB.
+- **`src/components/`**: peças compartilhadas sem regra de negócio específica (`ui/` com primitivos Radix, `layout/` com o `AppShell` responsivo e `shared/` com utilitários globais como `OfflineBanner` e `PwaRegister`).
+- **`src/lib/`**: infraestrutura transversal — clients Supabase (`client.ts` para browser, `server.ts` para servidor/route handlers, `proxy.ts` para renovação de sessão), tradução de erros (`errors.ts`), regras de redirecionamento (`route-rules.ts`), datas locais (`date.ts`) e captura global de instalação PWA (`pwa-install-store.ts`).
+- **`src/proxy.ts`**: ponto de entrada da proteção de rotas do Next.js 16 (substitui o antigo `middleware.ts`), excluindo assets estáticos, `sw.js`, `manifest.webmanifest` e `/offline.html`.
+
+### Fluxo de dados
+
+O fluxo padrão de leitura e escrita do aplicativo segue a direção abaixo:
+
+```mermaid
+flowchart LR
+    UI["Tela / Componente (src/features/*/components)"]
+    Hook["Hook (use-*)"]
+    Service["Service (*-service.ts)"]
+    Supabase["Supabase Client (Browser + RLS)"]
+    DB[("Postgres (RLS por user_id)")]
+
+    UI --> Hook
+    Hook --> Service
+    Service --> Supabase
+    Supabase --> DB
+```
+
+**Onde o código atual foge desse fluxo padrão:**
+
+- **Autenticação (`src/features/auth/`):** `login-form.tsx`, `register-form.tsx`, `forgot-password-form.tsx`, `reset-password-form.tsx` e `use-current-user.ts` chamam `createClient()` / `supabase.auth.*` diretamente, sem passar por um arquivo `service`.
+- **Configurações e exclusão de matéria:** `appearance-settings.tsx`, `study-preferences-card.tsx`, `data-export-card.tsx` e `delete-subject-dialog.tsx` instanciam `createClient()` e invocam `services` diretamente no componente, sem hook intermediário.
+- **Timer:** `focus-view.tsx` carrega matérias e tarefas com `createClient()` dentro de `useEffect`; `timer-provider.tsx` acessa `createClient()` e `timer-service.ts` diretamente no Context.
+- **Sincronização Obsidian no navegador:** `src/features/settings/lib/obsidian-fs-sync.ts` instancia `createClient()` e consome services de leitura diretamente fora de um hook.
+- **Callback OAuth/e-mail:** `src/app/auth/callback/route.ts` usa `src/lib/supabase/server.ts` (client server-side com cookies), como esperado para um Route Handler.
+
+### Autenticação, RLS e persistência
+
+1. Cada requisição protegida passa por `src/proxy.ts` → `updateSession()` (`src/lib/supabase/proxy.ts`).
+2. `updateSession()` chama `supabase.auth.getUser()` para validar e renovar os cookies de sessão no servidor, e delega a decisão de redirecionamento para `getAuthRedirect()` (`src/lib/supabase/route-rules.ts`).
+3. O Route Handler `src/app/auth/callback/route.ts` conclui confirmações de e-mail e recuperação de senha usando o client server-side.
+4. Todas as **6 tabelas** (`subjects`, `subject_groups`, `tasks`, `study_sessions`, `user_settings` e `books`) possuem **Row Level Security (RLS)** habilitada, garantindo que cada usuário autenticado acesse apenas registros cujo `user_id` corresponda à sua conta. Os detalhes e a ordem exata de criação estão na seção [Banco de dados (Supabase SQL Editor)](#banco-de-dados-supabase-sql-editor) (`01_schema.sql` até `06_books.sql`).
+
+### Timer por timestamps, fila offline e PWA
+
+- **Precisão independente de `setInterval`:** o motor puro (`src/features/timer/domain/timer-engine.ts`) calcula tempo decorrido/restante usando `startedAtMs`, `pausedAtMs` e `accumulatedPausedMs`. O intervalo só dispara atualizações visuais, garantindo que o relógio continue exato em abas em segundo plano, após recarregar ou fechar e reabrir o navegador.
+- **Store persistente e sincronizado:** `src/features/timer/store/timer-store.ts` centraliza o estado do timer em `localStorage` e expõe assinaturas via `useSyncExternalStore`.
+- **Fila offline e idempotência:** se uma sessão de foco (`>= 60 s`) falha ao salvar no Supabase, ela é guardada em `localStorage` (`timer-storage.ts`) com um `client_id` único (UUID). A constraint de unicidade em `study_sessions` impede registros duplicados quando a fila é reenviada.
+- **PWA e Service Worker:** `src/app/manifest.ts` gera o manifest dinâmico e `public/sw.js` implementa *Network-First* para navegações (com fallback para `/offline.html`) e *Cache-First* para `/_next/static/` e `/icons/`. O componente `OfflineBanner` alerta perda de conexão e `src/lib/pwa-install-store.ts` captura o evento `beforeinstallprompt` globalmente em `PwaRegister`.
+
+### Decisões técnicas
+
+| Escolha | Motivo |
+| :--- | :--- |
+| **Feature-based em vez de Clean Architecture / DDD** | Mantém coesão por funcionalidade e regras puras testáveis em `domain/`, evitando boilerplate de camadas abstratas desnecessárias para o escopo atual. |
+| **Next.js 16 App Router com `src/proxy.ts`** | Acompanha a convenção oficial desta versão do Next.js (substituindo `middleware.ts`) e aproveita `cacheComponents: true` com separação clara entre rotas públicas `(auth)` e privadas `(app)`. |
+| **Supabase + RLS + SQL idempotente em `supabase/sql/`** | Elimina a necessidade de manter uma API intermediária para CRUD simples, delegando isolamento de dados ao próprio Postgres e permitindo aplicar mudanças de schema pelo SQL Editor com segurança na reexecução. |
+| **Motor de timer por timestamps + `client_id`** | Evita *drift* causado por throttling do navegador em segundo plano e garante idempotência no salvamento e reenvio de sessões offline. |
+| **Service Worker manual (`public/sw.js`)** | Entrega instalação PWA e fallback offline com código auditável e previsível, sem depender de plugins de bundler sujeitos a incompatibilidades com Turbopack. |
+| **`@dnd-kit` (Kanban e matérias)** | Suporta ponteiro, toque (com atraso para não travar rolagem) e teclado com acessibilidade adequada. |
+| **Vitest sobre módulos puros (`domain/`)** | Garante testes rápidos e determinísticos para cálculo de timer, streak, ordenação, filtros e exportadores sem acoplamento ao banco. |
+| **Dupla sincronização com Obsidian (File System Access API + script Node)** | O Brave desativa `showDirectoryPicker` por padrão; manter `scripts/sync-obsidian.mjs` permite sincronizar em 1 comando sem alterar flags do navegador. |
+
 ## Testes automatizados
 
-A suíte **Vitest** possui **18 arquivos e 93 testes** cobrindo:
+A suíte **Vitest** cobre:
 
 - Motor do Pomodoro e cronômetro livre por timestamps (pausa/retomada, segundo plano, reload, ciclos, regra de 1 minuto, idempotência e título da aba) e persistência local.
 - Cálculos do Dashboard (streak, recorde, totais diário/semanal/mensal, distribuição por matéria, metas semanais, mapa de calor anual e resumo de tarefas).
-- Regras de tarefas (atrasos, semana seg–dom, filtros, busca sem acentos e movimentação do Kanban) e matérias.
+- Regras de matérias (grupos, ordenação personalizada/natural, filtros e movimentação), tarefas (atrasos, semana seg–dom, busca sem acentos e Kanban) e livros (progresso, KPIs, filtros, ordenação e Markdown).
 - Regras do Diário (agrupamento por dia no fuso local, filtros e timestamps manuais).
-- Exportadores CSV (UTF-8 BOM / RFC 4180) e JSON.
+- Exportadores CSV (UTF-8 BOM / RFC 4180), JSON e planejador de sincronização com o Obsidian.
 - Autenticação (schemas Zod, tradução de erros, proteção de rotas), manifest PWA e banner offline.
 
-Execute com:
+Para executar a suíte e conferir a contagem atual de arquivos e testes aprovados:
 
 ```bash
 npm test
@@ -129,35 +254,6 @@ npm test
    - **Site URL:** `https://seu-app.vercel.app`
    - **Redirect URLs:** adicione `https://seu-app.vercel.app/auth/callback`
 5. Abra a URL no celular e no PC para instalar como PWA.
-
-## Estrutura de pastas
-
-```text
-src/
-├── app/
-│   ├── (auth)/          # login, cadastro, esqueci-senha, redefinir-senha
-│   ├── (app)/           # /, /foco, /tarefas, /materias, /diario, /configuracoes
-│   ├── auth/callback/   # confirmação de e-mail / recuperação de senha
-│   ├── manifest.ts      # /manifest.webmanifest (PWA)
-│   └── not-found.tsx    # página 404
-├── components/
-│   ├── ui/              # primitivos de UI (Radix + Tailwind)
-│   ├── layout/          # AppShell (Sidebar desktop + BottomNav mobile)
-│   └── shared/          # ThemeToggle, EmptyState, PageHeader, OfflineBanner, PwaRegister
-├── features/
-│   ├── auth/            # schemas, erros, hook e formulários de autenticação
-│   ├── subjects/        # matérias (CRUD + arquivamento)
-│   ├── tasks/           # tarefas (Lista + Kanban + regras puras + testes)
-│   ├── timer/           # motor por timestamps, storage, áudio, notificações, provider e UI
-│   ├── journal/         # diário agrupado por dia, filtros e lançamento manual
-│   ├── dashboard/       # KPIs, gráficos Recharts, streak, metas e heatmap anual
-│   └── settings/        # preferências, instalação PWA e exportação CSV/JSON
-├── lib/
-│   ├── supabase/        # client, server, proxy, env, errors e route-rules
-│   ├── date.ts          # utilitários de fuso local e semana começando na segunda
-│   └── utils.ts         # cn(), formatação de relógio e durações
-└── proxy.ts             # proteção de rotas autenticadas (Next.js 16)
-```
 
 ## Fases de desenvolvimento
 
