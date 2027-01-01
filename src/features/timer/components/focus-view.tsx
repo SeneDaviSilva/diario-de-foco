@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
   Maximize2,
@@ -25,10 +26,11 @@ import { Select } from "@/components/ui/select";
 import { sortSubjects } from "@/features/subjects/domain/subject-helpers";
 import { listSubjects } from "@/features/subjects/services/subjects-service";
 import { listTasks } from "@/features/tasks/services/tasks-service";
+import { queryKeys } from "@/lib/query/query-keys";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn } from "@/lib/utils";
-import type { Subject, Task } from "@/types/database";
+import type { Task } from "@/types/database";
 import { useTimer } from "../context/timer-provider";
 import { getPhaseLabel } from "../domain/timer-engine";
 import type { TimerMode } from "../domain/types";
@@ -37,6 +39,8 @@ import { PostFocusDialog } from "./post-focus-dialog";
 import { TimerQuickSettingsDialog } from "./timer-quick-settings-dialog";
 import { TimerRing } from "./timer-ring";
 
+const EMPTY_TASKS: Task[] = [];
+
 export function FocusView() {
   const searchParams = useSearchParams();
   const queryTaskId = searchParams.get("tarefa");
@@ -44,40 +48,30 @@ export function FocusView() {
   const configured = isSupabaseConfigured();
 
   const timer = useTimer();
-  const [subjects, setSubjects] = React.useState<Subject[]>([]);
-  const [tasks, setTasks] = React.useState<Task[]>([]);
-  const [loadingData, setLoadingData] = React.useState<boolean>(configured);
   const [fullscreenOpen, setFullscreenOpen] = React.useState(false);
   const [settingsOpen, setSettingsOpen] = React.useState(false);
 
   const appliedQueryRef = React.useRef<string | null>(null);
 
-  // Carrega matérias e tarefas ativas
-  React.useEffect(() => {
-    if (!configured) {
-      return;
-    }
+  const subjectsQuery = useQuery({
+    queryKey: queryKeys.subjects.all,
+    queryFn: () => listSubjects(createClient()),
+    enabled: configured,
+  });
 
-    let active = true;
-    const supabase = createClient();
+  const tasksQuery = useQuery({
+    queryKey: queryKeys.tasks.all,
+    queryFn: () => listTasks(createClient()),
+    enabled: configured,
+  });
 
-    Promise.all([listSubjects(supabase), listTasks(supabase)])
-      .then(([subjectsData, tasksData]) => {
-        if (!active) return;
-        const sorted = sortSubjects(subjectsData);
-        setSubjects(sorted);
-        setTasks(tasksData);
-        setLoadingData(false);
-      })
-      .catch(() => {
-        if (!active) return;
-        setLoadingData(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [configured]);
+  const subjects = React.useMemo(
+    () => sortSubjects(subjectsQuery.data ?? []),
+    [subjectsQuery.data],
+  );
+  const tasks = tasksQuery.data ?? EMPTY_TASKS;
+  const loadingData =
+    configured && (subjectsQuery.isPending || tasksQuery.isPending);
 
   const activeSubjects = React.useMemo(
     () => subjects.filter((item) => !item.archived),

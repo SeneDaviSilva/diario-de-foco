@@ -1,8 +1,10 @@
 "use client";
 
 import * as React from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { syncObsidianVaultFromSupabase } from "@/features/settings/lib/obsidian-fs-sync";
+import { queryKeys } from "@/lib/query/query-keys";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { formatSupabaseError } from "@/lib/supabase/errors";
@@ -12,6 +14,8 @@ import {
   computeSubjectMove,
   sortSubjectGroups,
   sortSubjects,
+  type GroupPositionUpdate,
+  type SubjectOrderUpdate,
 } from "../domain/subject-helpers";
 import type { SubjectFormInput } from "../schemas";
 import {
@@ -60,77 +64,50 @@ async function runBackgroundObsidianSync(): Promise<void> {
 
 export function useSubjects() {
   const configured = isSupabaseConfigured();
-  const [subjects, setSubjects] = React.useState<Subject[]>([]);
-  const [groups, setGroups] = React.useState<SubjectGroup[]>([]);
-  const [loading, setLoading] = React.useState<boolean>(configured);
-  const [error, setError] = React.useState<string | null>(
-    configured
-      ? null
-      : "Configure o Supabase no arquivo .env.local para gerenciar matérias.",
+  const queryClient = useQueryClient();
+
+  const subjectsQuery = useQuery({
+    queryKey: queryKeys.subjects.all,
+    queryFn: () => listSubjects(createClient()),
+    enabled: configured,
+  });
+
+  const groupsQuery = useQuery({
+    queryKey: queryKeys.subjectGroups.all,
+    queryFn: () => listSubjectGroups(createClient()),
+    enabled: configured,
+  });
+
+  const subjects = React.useMemo(
+    () => sortSubjects(subjectsQuery.data ?? []),
+    [subjectsQuery.data],
+  );
+  const groups = React.useMemo(
+    () => sortSubjectGroups(groupsQuery.data ?? []),
+    [groupsQuery.data],
   );
 
-  const fetchAll = React.useCallback(async () => {
-    if (!configured) {
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-    try {
-      const supabase = createClient();
-      const [subjectsData, groupsData] = await Promise.all([
-        listSubjects(supabase),
-        listSubjectGroups(supabase),
-      ]);
-      setSubjects(sortSubjects(subjectsData));
-      setGroups(sortSubjectGroups(groupsData));
-    } catch (err) {
-      console.error("[subjects]", err);
-      setError(
-        formatSupabaseError(
-          err,
+  const loading =
+    configured && (subjectsQuery.isPending || groupsQuery.isPending);
+  const rawError = subjectsQuery.error ?? groupsQuery.error;
+  const error = !configured
+    ? "Configure o Supabase no arquivo .env.local para gerenciar matérias."
+    : rawError
+      ? formatSupabaseError(
+          rawError,
           "Não foi possível carregar suas matérias. Tente novamente.",
-        ),
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [configured]);
+        )
+      : null;
 
-  React.useEffect(() => {
+  const refetch = React.useCallback(async () => {
     if (!configured) {
       return;
     }
+    await Promise.all([subjectsQuery.refetch(), groupsQuery.refetch()]);
+  }, [configured, subjectsQuery, groupsQuery]);
 
-    let active = true;
-    const supabase = createClient();
-
-    Promise.all([listSubjects(supabase), listSubjectGroups(supabase)])
-      .then(([subjectsData, groupsData]) => {
-        if (!active) return;
-        setSubjects(sortSubjects(subjectsData));
-        setGroups(sortSubjectGroups(groupsData));
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (!active) return;
-        console.error("[subjects]", err);
-        setError(
-          formatSupabaseError(
-            err,
-            "Não foi possível carregar suas matérias. Tente novamente.",
-          ),
-        );
-        setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [configured]);
-
-  const create = React.useCallback(
-    async (input: SubjectFormInput) => {
+  const createMutation = useMutation({
+    mutationFn: async (input: SubjectFormInput) => {
       const supabase = createClient();
       const {
         data: { user },
@@ -141,101 +118,126 @@ export function useSubjects() {
       }
 
       const targetGroupId = input.groupId || null;
-      const nextPosition = subjects.filter(
+      const currentSubjects =
+        queryClient.getQueryData<Subject[]>(queryKeys.subjects.all) ?? [];
+      const nextPosition = currentSubjects.filter(
         (item) => !item.archived && (item.group_id ?? null) === targetGroupId,
       ).length;
 
-      const created = await createSubject(supabase, user.id, input, nextPosition);
-      setError(null);
-      setSubjects((prev) => sortSubjects([...prev, created]));
+      return createSubject(supabase, user.id, input, nextPosition);
+    },
+    onSuccess: (created) => {
+      queryClient.setQueryData<Subject[]>(
+        queryKeys.subjects.all,
+        (prev = []) => sortSubjects([...prev, created]),
+      );
       toast.success(`Matéria "${created.name}" criada.`);
       void runBackgroundObsidianSync();
-      return created;
     },
-    [subjects],
-  );
+  });
 
-  const update = React.useCallback(async (id: string, input: SubjectFormInput) => {
-    const supabase = createClient();
-    const updated = await updateSubject(supabase, id, input);
-    setSubjects((prev) =>
-      sortSubjects(prev.map((item) => (item.id === id ? updated : item))),
-    );
-    toast.success(`Matéria "${updated.name}" atualizada.`);
-    void runBackgroundObsidianSync();
-    return updated;
-  }, []);
-
-  const toggleArchive = React.useCallback(async (subject: Subject) => {
-    const nextArchived = !subject.archived;
-    const supabase = createClient();
-
-    setSubjects((prev) =>
-      sortSubjects(
-        prev.map((item) =>
-          item.id === subject.id ? { ...item, archived: nextArchived } : item,
-        ),
-      ),
-    );
-
-    try {
-      const updated = await setSubjectArchived(
-        supabase,
-        subject.id,
-        nextArchived,
+  const updateMutation = useMutation({
+    mutationFn: ({ id, input }: { id: string; input: SubjectFormInput }) =>
+      updateSubject(createClient(), id, input),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<Subject[]>(
+        queryKeys.subjects.all,
+        (prev = []) =>
+          sortSubjects(
+            prev.map((item) => (item.id === updated.id ? updated : item)),
+          ),
       );
-      setSubjects((prev) =>
-        sortSubjects(prev.map((item) => (item.id === subject.id ? updated : item))),
+      toast.success(`Matéria "${updated.name}" atualizada.`);
+      void runBackgroundObsidianSync();
+    },
+  });
+
+  const revertArchiveMutation = useMutation({
+    mutationFn: ({ id, archived }: { id: string; archived: boolean }) =>
+      setSubjectArchived(createClient(), id, archived),
+    onSuccess: (reverted) => {
+      queryClient.setQueryData<Subject[]>(
+        queryKeys.subjects.all,
+        (prev = []) =>
+          sortSubjects(
+            prev.map((item) => (item.id === reverted.id ? reverted : item)),
+          ),
+      );
+    },
+    onError: () => {
+      toast.error("Não foi possível desfazer a alteração.");
+    },
+  });
+
+  const toggleArchiveMutation = useMutation({
+    mutationFn: (subject: Subject) =>
+      setSubjectArchived(createClient(), subject.id, !subject.archived),
+    onMutate: async (subject) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.subjects.all });
+      const previous =
+        queryClient.getQueryData<Subject[]>(queryKeys.subjects.all) ?? [];
+      const nextArchived = !subject.archived;
+      queryClient.setQueryData<Subject[]>(
+        queryKeys.subjects.all,
+        (prev = []) =>
+          sortSubjects(
+            prev.map((item) =>
+              item.id === subject.id
+                ? { ...item, archived: nextArchived }
+                : item,
+            ),
+          ),
+      );
+      return { previous };
+    },
+    onSuccess: (updated, subject) => {
+      queryClient.setQueryData<Subject[]>(
+        queryKeys.subjects.all,
+        (prev = []) =>
+          sortSubjects(
+            prev.map((item) => (item.id === updated.id ? updated : item)),
+          ),
       );
       void runBackgroundObsidianSync();
-
       toast.success(
-        nextArchived
+        updated.archived
           ? `Matéria "${subject.name}" arquivada.`
           : `Matéria "${subject.name}" restaurada.`,
         {
           action: {
             label: "Desfazer",
             onClick: () => {
-              void setSubjectArchived(supabase, subject.id, subject.archived)
-                .then((reverted) => {
-                  setSubjects((prev) =>
-                    sortSubjects(
-                      prev.map((item) =>
-                        item.id === subject.id ? reverted : item,
-                      ),
-                    ),
-                  );
-                })
-                .catch(() => {
-                  toast.error("Não foi possível desfazer a alteração.");
-                });
+              revertArchiveMutation.mutate({
+                id: subject.id,
+                archived: subject.archived,
+              });
             },
           },
         },
       );
-    } catch (err) {
+    },
+    onError: (err, _subject, context) => {
       console.error("[subjects]", err);
-      setSubjects((prev) =>
-        sortSubjects(
-          prev.map((item) =>
-            item.id === subject.id
-              ? { ...item, archived: subject.archived }
-              : item,
-          ),
-        ),
-      );
+      if (context?.previous) {
+        queryClient.setQueryData<Subject[]>(
+          queryKeys.subjects.all,
+          context.previous,
+        );
+      }
       toast.error(
         formatSupabaseError(
           err,
           "Não foi possível atualizar o status da matéria.",
         ),
       );
-    }
-  }, []);
+    },
+  });
 
-  const createGroup = React.useCallback(
-    async (name: string, initialSubjectIds: readonly string[] = []) => {
+  const createGroupMutation = useMutation({
+    mutationFn: async (variables: {
+      name: string;
+      initialSubjectIds: readonly string[];
+    }) => {
       const supabase = createClient();
       const {
         data: { user },
@@ -245,81 +247,257 @@ export function useSubjects() {
         throw new Error("Você precisa estar conectado para criar um grupo.");
       }
 
-      const created = await createSubjectGroup(
+      const currentGroups =
+        queryClient.getQueryData<SubjectGroup[]>(queryKeys.subjectGroups.all) ??
+        [];
+      return createSubjectGroup(
         supabase,
         user.id,
-        name,
-        groups.length,
-        initialSubjectIds,
+        variables.name,
+        currentGroups.length,
+        variables.initialSubjectIds,
       );
-
-      setGroups((prev) => sortSubjectGroups([...prev, created]));
-      if (initialSubjectIds.length > 0) {
-        const movedIds = new Set(initialSubjectIds);
-        setSubjects((prev) =>
-          sortSubjects(
-            prev.map((item) =>
-              movedIds.has(item.id) ? { ...item, group_id: created.id } : item,
+    },
+    onSuccess: (created, variables) => {
+      queryClient.setQueryData<SubjectGroup[]>(
+        queryKeys.subjectGroups.all,
+        (prev = []) => sortSubjectGroups([...prev, created]),
+      );
+      if (variables.initialSubjectIds.length > 0) {
+        const movedIds = new Set(variables.initialSubjectIds);
+        queryClient.setQueryData<Subject[]>(
+          queryKeys.subjects.all,
+          (prev = []) =>
+            sortSubjects(
+              prev.map((item) =>
+                movedIds.has(item.id) ? { ...item, group_id: created.id } : item,
+              ),
             ),
-          ),
         );
       }
-
       toast.success(
-        initialSubjectIds.length > 0
-          ? `Grupo "${created.name}" criado com ${initialSubjectIds.length} ${initialSubjectIds.length === 1 ? "matéria" : "matérias"}.`
+        variables.initialSubjectIds.length > 0
+          ? `Grupo "${created.name}" criado com ${variables.initialSubjectIds.length} ${variables.initialSubjectIds.length === 1 ? "matéria" : "matérias"}.`
           : `Grupo "${created.name}" criado.`,
       );
       void runBackgroundObsidianSync();
-      return created;
     },
-    [groups.length],
+  });
+
+  const renameGroupMutation = useMutation({
+    mutationFn: ({ groupId, name }: { groupId: string; name: string }) =>
+      renameSubjectGroup(createClient(), groupId, name),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<SubjectGroup[]>(
+        queryKeys.subjectGroups.all,
+        (prev = []) =>
+          sortSubjectGroups(
+            prev.map((item) => (item.id === updated.id ? updated : item)),
+          ),
+      );
+      toast.success(`Grupo renomeado para "${updated.name}".`);
+      void runBackgroundObsidianSync();
+    },
+  });
+
+  const deleteGroupMutation = useMutation({
+    mutationFn: (group: SubjectGroup) =>
+      deleteSubjectGroup(createClient(), group.id),
+    onMutate: async (group) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: queryKeys.subjectGroups.all }),
+        queryClient.cancelQueries({ queryKey: queryKeys.subjects.all }),
+      ]);
+      const previousGroups =
+        queryClient.getQueryData<SubjectGroup[]>(queryKeys.subjectGroups.all) ??
+        [];
+      const previousSubjects =
+        queryClient.getQueryData<Subject[]>(queryKeys.subjects.all) ?? [];
+
+      queryClient.setQueryData<SubjectGroup[]>(
+        queryKeys.subjectGroups.all,
+        (prev = []) => prev.filter((item) => item.id !== group.id),
+      );
+      queryClient.setQueryData<Subject[]>(
+        queryKeys.subjects.all,
+        (prev = []) =>
+          sortSubjects(
+            prev.map((item) =>
+              item.group_id === group.id ? { ...item, group_id: null } : item,
+            ),
+          ),
+      );
+      return { previousGroups, previousSubjects };
+    },
+    onSuccess: (_data, group) => {
+      toast.success(
+        `Grupo "${group.name}" removido. As matérias foram mantidas em "Sem grupo".`,
+      );
+      void runBackgroundObsidianSync();
+    },
+    onError: (err, _group, context) => {
+      console.error("[subjects-group]", err);
+      if (context?.previousGroups) {
+        queryClient.setQueryData<SubjectGroup[]>(
+          queryKeys.subjectGroups.all,
+          context.previousGroups,
+        );
+      }
+      if (context?.previousSubjects) {
+        queryClient.setQueryData<Subject[]>(
+          queryKeys.subjects.all,
+          context.previousSubjects,
+        );
+      }
+      toast.error(
+        formatSupabaseError(err, "Não foi possível remover o grupo."),
+      );
+    },
+  });
+
+  const moveSubjectMutation = useMutation({
+    mutationFn: (variables: {
+      activeId: string;
+      targetGroupId: string | null;
+      nextSubjects: Subject[];
+      updates: SubjectOrderUpdate[];
+      movedAcrossGroups: boolean;
+    }) => applySubjectOrderUpdates(createClient(), variables.updates),
+    onMutate: async (variables) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.subjects.all });
+      const previous =
+        queryClient.getQueryData<Subject[]>(queryKeys.subjects.all) ?? [];
+      queryClient.setQueryData<Subject[]>(
+        queryKeys.subjects.all,
+        sortSubjects(variables.nextSubjects, "custom"),
+      );
+      return { previous };
+    },
+    onSuccess: (_data, variables, context) => {
+      if (variables.movedAcrossGroups) {
+        const subject = context?.previous.find(
+          (item) => item.id === variables.activeId,
+        );
+        const currentGroups =
+          queryClient.getQueryData<SubjectGroup[]>(
+            queryKeys.subjectGroups.all,
+          ) ?? [];
+        const targetGroupName = variables.targetGroupId
+          ? currentGroups.find((g) => g.id === variables.targetGroupId)?.name
+          : null;
+        if (subject) {
+          toast.success(
+            targetGroupName
+              ? `"${subject.name}" movida para "${targetGroupName}".`
+              : `"${subject.name}" movida para "Sem grupo".`,
+          );
+        }
+        void runBackgroundObsidianSync();
+      }
+    },
+    onError: (err, _variables, context) => {
+      console.error("[subjects-order]", err);
+      if (context?.previous) {
+        queryClient.setQueryData<Subject[]>(
+          queryKeys.subjects.all,
+          context.previous,
+        );
+      }
+      toast.error(
+        formatSupabaseError(err, "Não foi possível reordenar a matéria."),
+      );
+    },
+  });
+
+  const reorderGroupMutation = useMutation({
+    mutationFn: (variables: {
+      nextGroups: SubjectGroup[];
+      updates: GroupPositionUpdate[];
+    }) => applySubjectGroupPositions(createClient(), variables.updates),
+    onMutate: async (variables) => {
+      await queryClient.cancelQueries({
+        queryKey: queryKeys.subjectGroups.all,
+      });
+      const previous =
+        queryClient.getQueryData<SubjectGroup[]>(queryKeys.subjectGroups.all) ??
+        [];
+      queryClient.setQueryData<SubjectGroup[]>(
+        queryKeys.subjectGroups.all,
+        variables.nextGroups,
+      );
+      return { previous };
+    },
+    onError: (err, _variables, context) => {
+      console.error("[subjects-group-order]", err);
+      if (context?.previous) {
+        queryClient.setQueryData<SubjectGroup[]>(
+          queryKeys.subjectGroups.all,
+          context.previous,
+        );
+      }
+      toast.error(
+        formatSupabaseError(err, "Não foi possível reordenar o grupo."),
+      );
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: ({
+      subject,
+      options,
+    }: {
+      subject: Subject;
+      options?: { deleteSessions?: boolean };
+    }) => deleteSubject(createClient(), subject.id, options),
+    onSuccess: (_data, variables) => {
+      queryClient.setQueryData<Subject[]>(
+        queryKeys.subjects.all,
+        (prev = []) => prev.filter((item) => item.id !== variables.subject.id),
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.studySessions.all,
+      });
+      toast.success(`Matéria "${variables.subject.name}" excluída.`);
+      void runBackgroundObsidianSync();
+    },
+  });
+
+  const create = React.useCallback(
+    (input: SubjectFormInput) => createMutation.mutateAsync(input),
+    [createMutation],
   );
 
-  const renameGroup = React.useCallback(async (groupId: string, name: string) => {
-    const supabase = createClient();
-    const updated = await renameSubjectGroup(supabase, groupId, name);
-    setGroups((prev) =>
-      sortSubjectGroups(
-        prev.map((item) => (item.id === groupId ? updated : item)),
-      ),
-    );
-    toast.success(`Grupo renomeado para "${updated.name}".`);
-    void runBackgroundObsidianSync();
-    return updated;
-  }, []);
+  const update = React.useCallback(
+    (id: string, input: SubjectFormInput) =>
+      updateMutation.mutateAsync({ id, input }),
+    [updateMutation],
+  );
+
+  const toggleArchive = React.useCallback(
+    async (subject: Subject) => {
+      toggleArchiveMutation.mutate(subject);
+    },
+    [toggleArchiveMutation],
+  );
+
+  const createGroup = React.useCallback(
+    (name: string, initialSubjectIds: readonly string[] = []) =>
+      createGroupMutation.mutateAsync({ name, initialSubjectIds }),
+    [createGroupMutation],
+  );
+
+  const renameGroup = React.useCallback(
+    (groupId: string, name: string) =>
+      renameGroupMutation.mutateAsync({ groupId, name }),
+    [renameGroupMutation],
+  );
 
   const deleteGroup = React.useCallback(
     async (group: SubjectGroup) => {
-      const previousGroups = groups;
-      const previousSubjects = subjects;
-
-      setGroups((prev) => prev.filter((item) => item.id !== group.id));
-      setSubjects((prev) =>
-        sortSubjects(
-          prev.map((item) =>
-            item.group_id === group.id ? { ...item, group_id: null } : item,
-          ),
-        ),
-      );
-
-      try {
-        const supabase = createClient();
-        await deleteSubjectGroup(supabase, group.id);
-        toast.success(
-          `Grupo "${group.name}" removido. As matérias foram mantidas em "Sem grupo".`,
-        );
-        void runBackgroundObsidianSync();
-      } catch (err) {
-        console.error("[subjects-group]", err);
-        setGroups(previousGroups);
-        setSubjects(previousSubjects);
-        toast.error(
-          formatSupabaseError(err, "Não foi possível remover o grupo."),
-        );
-      }
+      deleteGroupMutation.mutate(group);
     },
-    [groups, subjects],
+    [deleteGroupMutation],
   );
 
   const moveAndReorderSubject = React.useCallback(
@@ -328,9 +506,14 @@ export function useSubjects() {
       targetGroupId: string | null,
       overSubjectId: string | null = null,
     ) => {
-      const validGroupIds = new Set(groups.map((group) => group.id));
+      const currentSubjects =
+        queryClient.getQueryData<Subject[]>(queryKeys.subjects.all) ?? subjects;
+      const currentGroups =
+        queryClient.getQueryData<SubjectGroup[]>(queryKeys.subjectGroups.all) ??
+        groups;
+      const validGroupIds = new Set(currentGroups.map((group) => group.id));
       const { nextSubjects, updates, movedAcrossGroups } = computeSubjectMove(
-        subjects,
+        currentSubjects,
         validGroupIds,
         activeId,
         targetGroupId,
@@ -341,40 +524,18 @@ export function useSubjects() {
         return;
       }
 
-      const previousSubjects = subjects;
-      setSubjects(sortSubjects(nextSubjects, "custom"));
+      const normalizedTarget =
+        targetGroupId && validGroupIds.has(targetGroupId) ? targetGroupId : null;
 
-      try {
-        const supabase = createClient();
-        await applySubjectOrderUpdates(supabase, updates);
-
-        if (movedAcrossGroups) {
-          const subject = subjects.find((item) => item.id === activeId);
-          const normalizedTarget =
-            targetGroupId && validGroupIds.has(targetGroupId)
-              ? targetGroupId
-              : null;
-          const targetGroupName = normalizedTarget
-            ? groups.find((g) => g.id === normalizedTarget)?.name
-            : null;
-          if (subject) {
-            toast.success(
-              targetGroupName
-                ? `"${subject.name}" movida para "${targetGroupName}".`
-                : `"${subject.name}" movida para "Sem grupo".`,
-            );
-          }
-          void runBackgroundObsidianSync();
-        }
-      } catch (err) {
-        console.error("[subjects-order]", err);
-        setSubjects(previousSubjects);
-        toast.error(
-          formatSupabaseError(err, "Não foi possível reordenar a matéria."),
-        );
-      }
+      moveSubjectMutation.mutate({
+        activeId,
+        targetGroupId: normalizedTarget,
+        nextSubjects,
+        updates,
+        movedAcrossGroups,
+      });
     },
-    [groups, subjects],
+    [groups, moveSubjectMutation, queryClient, subjects],
   );
 
   const moveSubjectToGroup = React.useCallback(
@@ -386,8 +547,11 @@ export function useSubjects() {
 
   const reorderGroup = React.useCallback(
     async (groupId: string, direction: "up" | "down") => {
+      const currentGroups =
+        queryClient.getQueryData<SubjectGroup[]>(queryKeys.subjectGroups.all) ??
+        groups;
       const { nextGroups, updates } = computeGroupMove(
-        groups,
+        currentGroups,
         groupId,
         direction,
       );
@@ -395,32 +559,16 @@ export function useSubjects() {
         return;
       }
 
-      const previousGroups = groups;
-      setGroups(nextGroups);
-
-      try {
-        const supabase = createClient();
-        await applySubjectGroupPositions(supabase, updates);
-      } catch (err) {
-        console.error("[subjects-group-order]", err);
-        setGroups(previousGroups);
-        toast.error(
-          formatSupabaseError(err, "Não foi possível reordenar o grupo."),
-        );
-      }
+      reorderGroupMutation.mutate({ nextGroups, updates });
     },
-    [groups],
+    [groups, queryClient, reorderGroupMutation],
   );
 
   const remove = React.useCallback(
     async (subject: Subject, options?: { deleteSessions?: boolean }) => {
-      const supabase = createClient();
-      await deleteSubject(supabase, subject.id, options);
-      setSubjects((prev) => prev.filter((item) => item.id !== subject.id));
-      toast.success(`Matéria "${subject.name}" excluída.`);
-      void runBackgroundObsidianSync();
+      await deleteMutation.mutateAsync({ subject, options });
     },
-    [],
+    [deleteMutation],
   );
 
   const activeSubjects = React.useMemo(
@@ -439,7 +587,7 @@ export function useSubjects() {
     archivedSubjects,
     loading,
     error,
-    refetch: fetchAll,
+    refetch,
     create,
     update,
     remove,

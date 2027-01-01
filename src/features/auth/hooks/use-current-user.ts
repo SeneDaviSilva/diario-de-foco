@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -14,6 +15,7 @@ interface UseCurrentUserResult {
 
 export function useCurrentUser(): UseCurrentUserResult {
   const configured = isSupabaseConfigured();
+  const queryClient = useQueryClient();
   const [user, setUser] = React.useState<User | null>(null);
   const [loading, setLoading] = React.useState<boolean>(configured);
 
@@ -40,8 +42,11 @@ export function useCurrentUser(): UseCurrentUserResult {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
+      if (event === "SIGNED_OUT") {
+        queryClient.clear();
+      }
       setUser(session?.user ?? null);
       setLoading(false);
     });
@@ -50,16 +55,18 @@ export function useCurrentUser(): UseCurrentUserResult {
       active = false;
       subscription.unsubscribe();
     };
-  }, [configured]);
+  }, [configured, queryClient]);
 
   const signOut = React.useCallback(async () => {
     if (!configured) {
+      queryClient.clear();
       return;
     }
 
     const supabase = createClient();
     await supabase.auth.signOut();
-  }, [configured]);
+    queryClient.clear();
+  }, [configured, queryClient]);
 
   return {
     user,

@@ -1,14 +1,16 @@
 "use client";
 
 import * as React from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { sortSubjects } from "@/features/subjects/domain/subject-helpers";
 import { listSubjects } from "@/features/subjects/services/subjects-service";
+import { queryKeys } from "@/lib/query/query-keys";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { formatSupabaseError } from "@/lib/supabase/errors";
-import type { Subject, Task, TaskStatus } from "@/types/database";
-import { computeKanbanMove } from "../domain/task-rules";
+import type { Task, TaskStatus } from "@/types/database";
+import { computeKanbanMove, type TaskPositionUpdate } from "../domain/task-rules";
 import type { TaskFormInput } from "../schemas";
 import {
   applyTaskPositionUpdates,
@@ -19,79 +21,50 @@ import {
   updateTask,
 } from "../services/tasks-service";
 
+const EMPTY_TASKS: Task[] = [];
+
 export function useTasks() {
   const configured = isSupabaseConfigured();
-  const [tasks, setTasks] = React.useState<Task[]>([]);
-  const [subjects, setSubjects] = React.useState<Subject[]>([]);
-  const [loading, setLoading] = React.useState<boolean>(configured);
-  const [error, setError] = React.useState<string | null>(
-    configured
-      ? null
-      : "Configure o Supabase no arquivo .env.local para gerenciar suas tarefas.",
+  const queryClient = useQueryClient();
+
+  const tasksQuery = useQuery({
+    queryKey: queryKeys.tasks.all,
+    queryFn: () => listTasks(createClient()),
+    enabled: configured,
+  });
+
+  const subjectsQuery = useQuery({
+    queryKey: queryKeys.subjects.all,
+    queryFn: () => listSubjects(createClient()),
+    enabled: configured,
+  });
+
+  const tasks = tasksQuery.data ?? EMPTY_TASKS;
+  const subjects = React.useMemo(
+    () => sortSubjects(subjectsQuery.data ?? []),
+    [subjectsQuery.data],
   );
 
-  const loadAll = React.useCallback(async () => {
-    if (!configured) {
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-    try {
-      const supabase = createClient();
-      const [tasksData, subjectsData] = await Promise.all([
-        listTasks(supabase),
-        listSubjects(supabase),
-      ]);
-      setTasks(tasksData);
-      setSubjects(sortSubjects(subjectsData));
-    } catch (err) {
-      console.error("[tasks]", err);
-      setError(
-        formatSupabaseError(
-          err,
+  const loading = configured && (tasksQuery.isPending || subjectsQuery.isPending);
+  const rawError = tasksQuery.error ?? subjectsQuery.error;
+  const error = !configured
+    ? "Configure o Supabase no arquivo .env.local para gerenciar suas tarefas."
+    : rawError
+      ? formatSupabaseError(
+          rawError,
           "Não foi possível carregar suas tarefas. Tente novamente.",
-        ),
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [configured]);
+        )
+      : null;
 
-  React.useEffect(() => {
+  const refetch = React.useCallback(async () => {
     if (!configured) {
       return;
     }
+    await Promise.all([tasksQuery.refetch(), subjectsQuery.refetch()]);
+  }, [configured, tasksQuery, subjectsQuery]);
 
-    let active = true;
-    const supabase = createClient();
-
-    Promise.all([listTasks(supabase), listSubjects(supabase)])
-      .then(([tasksData, subjectsData]) => {
-        if (!active) return;
-        setTasks(tasksData);
-        setSubjects(sortSubjects(subjectsData));
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (!active) return;
-        console.error("[tasks]", err);
-        setError(
-          formatSupabaseError(
-            err,
-            "Não foi possível carregar suas tarefas. Tente novamente.",
-          ),
-        );
-        setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [configured]);
-
-  const create = React.useCallback(
-    async (input: TaskFormInput) => {
+  const createMutation = useMutation({
+    mutationFn: async (input: TaskFormInput) => {
       const supabase = createClient();
       const {
         data: { user },
@@ -101,27 +74,121 @@ export function useTasks() {
         throw new Error("Você precisa estar conectado para criar tarefas.");
       }
 
-      const nextPosition = tasks.filter(
+      const currentTasks =
+        queryClient.getQueryData<Task[]>(queryKeys.tasks.all) ?? [];
+      const nextPosition = currentTasks.filter(
         (item) => item.status === input.status,
       ).length;
-      const created = await createTask(supabase, user.id, input, nextPosition);
-      setError(null);
-      setTasks((prev) => [...prev, created]);
-      toast.success("Tarefa criada.");
-      return created;
+      return createTask(supabase, user.id, input, nextPosition);
     },
-    [tasks],
+    onSuccess: (created) => {
+      queryClient.setQueryData<Task[]>(queryKeys.tasks.all, (prev = []) => [
+        ...prev,
+        created,
+      ]);
+      toast.success("Tarefa criada.");
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ existing, input }: { existing: Task; input: TaskFormInput }) =>
+      updateTask(createClient(), existing, input),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<Task[]>(queryKeys.tasks.all, (prev = []) =>
+        prev.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      toast.success("Tarefa atualizada.");
+    },
+  });
+
+  const moveMutation = useMutation({
+    mutationFn: async (variables: {
+      nextTasks: Task[];
+      updates: TaskPositionUpdate[];
+    }) => {
+      await applyTaskPositionUpdates(createClient(), variables.updates);
+    },
+    onMutate: async (variables) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.tasks.all });
+      const previous =
+        queryClient.getQueryData<Task[]>(queryKeys.tasks.all) ?? [];
+      queryClient.setQueryData<Task[]>(
+        queryKeys.tasks.all,
+        variables.nextTasks,
+      );
+      return { previous };
+    },
+    onError: (err, _variables, context) => {
+      console.error("[tasks]", err);
+      if (context?.previous) {
+        queryClient.setQueryData<Task[]>(queryKeys.tasks.all, context.previous);
+      }
+      toast.error(
+        formatSupabaseError(
+          err,
+          "Não foi possível mover a tarefa. Tente novamente.",
+        ),
+      );
+    },
+  });
+
+  const restoreMutation = useMutation({
+    mutationFn: (taskId: string) => restoreTask(createClient(), taskId),
+    onSuccess: (restored) => {
+      queryClient.setQueryData<Task[]>(queryKeys.tasks.all, (prev = []) =>
+        prev.some((item) => item.id === restored.id)
+          ? prev
+          : [...prev, restored],
+      );
+      toast.success("Tarefa restaurada.");
+    },
+    onError: () => {
+      toast.error("Não foi possível desfazer a exclusão.");
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (task: Task) => softDeleteTask(createClient(), task.id),
+    onMutate: async (task) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.tasks.all });
+      const previous =
+        queryClient.getQueryData<Task[]>(queryKeys.tasks.all) ?? [];
+      queryClient.setQueryData<Task[]>(queryKeys.tasks.all, (prev = []) =>
+        prev.filter((item) => item.id !== task.id),
+      );
+      return { previous };
+    },
+    onSuccess: (_data, task) => {
+      toast.success(`Tarefa "${task.title}" excluída.`, {
+        action: {
+          label: "Desfazer",
+          onClick: () => {
+            restoreMutation.mutate(task.id);
+          },
+        },
+      });
+    },
+    onError: (err, _task, context) => {
+      console.error("[tasks]", err);
+      if (context?.previous) {
+        queryClient.setQueryData<Task[]>(queryKeys.tasks.all, context.previous);
+      }
+      toast.error(
+        formatSupabaseError(err, "Não foi possível excluir a tarefa."),
+      );
+    },
+  });
+
+  const create = React.useCallback(
+    (input: TaskFormInput) => createMutation.mutateAsync(input),
+    [createMutation],
   );
 
-  const update = React.useCallback(async (existing: Task, input: TaskFormInput) => {
-    const supabase = createClient();
-    const updated = await updateTask(supabase, existing, input);
-    setTasks((prev) =>
-      prev.map((item) => (item.id === existing.id ? updated : item)),
-    );
-    toast.success("Tarefa atualizada.");
-    return updated;
-  }, []);
+  const update = React.useCallback(
+    (existing: Task, input: TaskFormInput) =>
+      updateMutation.mutateAsync({ existing, input }),
+    [updateMutation],
+  );
 
   const moveTask = React.useCallback(
     async (
@@ -129,9 +196,10 @@ export function useTasks() {
       targetStatus: TaskStatus,
       overTaskId?: string | null,
     ) => {
-      const previous = tasks;
+      const currentTasks =
+        queryClient.getQueryData<Task[]>(queryKeys.tasks.all) ?? tasks;
       const { nextTasks, updates } = computeKanbanMove(
-        tasks,
+        currentTasks,
         activeId,
         targetStatus,
         overTaskId,
@@ -141,58 +209,16 @@ export function useTasks() {
         return;
       }
 
-      setTasks(nextTasks);
-
-      try {
-        const supabase = createClient();
-        await applyTaskPositionUpdates(supabase, updates);
-      } catch (err) {
-        console.error("[tasks]", err);
-        setTasks(previous);
-        toast.error(
-          formatSupabaseError(
-            err,
-            "Não foi possível mover a tarefa. Tente novamente.",
-          ),
-        );
-      }
+      moveMutation.mutate({ nextTasks, updates });
     },
-    [tasks],
+    [moveMutation, queryClient, tasks],
   );
 
   const deleteTask = React.useCallback(
     async (task: Task) => {
-      const previous = tasks;
-      setTasks((prev) => prev.filter((item) => item.id !== task.id));
-
-      try {
-        const supabase = createClient();
-        await softDeleteTask(supabase, task.id);
-
-        toast.success(`Tarefa "${task.title}" excluída.`, {
-          action: {
-            label: "Desfazer",
-            onClick: () => {
-              void restoreTask(supabase, task.id)
-                .then((restored) => {
-                  setTasks((prev) => [...prev, restored]);
-                  toast.success("Tarefa restaurada.");
-                })
-                .catch(() => {
-                  toast.error("Não foi possível desfazer a exclusão.");
-                });
-            },
-          },
-        });
-      } catch (err) {
-        console.error("[tasks]", err);
-        setTasks(previous);
-        toast.error(
-          formatSupabaseError(err, "Não foi possível excluir a tarefa."),
-        );
-      }
+      deleteMutation.mutate(task);
     },
-    [tasks],
+    [deleteMutation],
   );
 
   const activeSubjects = React.useMemo(
@@ -212,7 +238,7 @@ export function useTasks() {
     subjectMap,
     loading,
     error,
-    refetch: loadAll,
+    refetch,
     create,
     update,
     moveTask,

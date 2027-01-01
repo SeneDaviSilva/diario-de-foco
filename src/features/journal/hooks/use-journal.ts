@@ -1,14 +1,16 @@
 "use client";
 
 import * as React from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { sortSubjects } from "@/features/subjects/domain/subject-helpers";
 import { listSubjects } from "@/features/subjects/services/subjects-service";
 import { listTasks } from "@/features/tasks/services/tasks-service";
+import { queryKeys } from "@/lib/query/query-keys";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { formatSupabaseError } from "@/lib/supabase/errors";
-import type { StudySession, Subject, Task } from "@/types/database";
+import type { StudySession, Task } from "@/types/database";
 import type { JournalSessionInput } from "../schemas";
 import {
   createManualSession,
@@ -18,6 +20,8 @@ import {
   updateStudySession,
 } from "../services/journal-service";
 
+const EMPTY_TASKS: Task[] = [];
+
 function sortSessionsDesc(sessions: readonly StudySession[]): StudySession[] {
   return [...sessions].sort((a, b) =>
     b.started_at.localeCompare(a.started_at),
@@ -26,154 +30,186 @@ function sortSessionsDesc(sessions: readonly StudySession[]): StudySession[] {
 
 export function useJournal() {
   const configured = isSupabaseConfigured();
-  const [sessions, setSessions] = React.useState<StudySession[]>([]);
-  const [subjects, setSubjects] = React.useState<Subject[]>([]);
-  const [tasks, setTasks] = React.useState<Task[]>([]);
-  const [loading, setLoading] = React.useState<boolean>(configured);
-  const [error, setError] = React.useState<string | null>(
-    configured
-      ? null
-      : "Configure o Supabase no arquivo .env.local para visualizar seu diário.",
+  const queryClient = useQueryClient();
+
+  const sessionsQuery = useQuery({
+    queryKey: queryKeys.studySessions.all,
+    queryFn: () => listStudySessions(createClient()),
+    enabled: configured,
+  });
+
+  const subjectsQuery = useQuery({
+    queryKey: queryKeys.subjects.all,
+    queryFn: () => listSubjects(createClient()),
+    enabled: configured,
+  });
+
+  const tasksQuery = useQuery({
+    queryKey: queryKeys.tasks.all,
+    queryFn: () => listTasks(createClient()),
+    enabled: configured,
+  });
+
+  const sessions = React.useMemo(
+    () => sortSessionsDesc(sessionsQuery.data ?? []),
+    [sessionsQuery.data],
   );
+  const subjects = React.useMemo(
+    () => sortSubjects(subjectsQuery.data ?? []),
+    [subjectsQuery.data],
+  );
+  const tasks = tasksQuery.data ?? EMPTY_TASKS;
 
-  const loadAll = React.useCallback(async () => {
-    if (!configured) {
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-    try {
-      const supabase = createClient();
-      const [sessionsData, subjectsData, tasksData] = await Promise.all([
-        listStudySessions(supabase),
-        listSubjects(supabase),
-        listTasks(supabase),
-      ]);
-      setSessions(sortSessionsDesc(sessionsData));
-      setSubjects(sortSubjects(subjectsData));
-      setTasks(tasksData);
-    } catch (err) {
-      console.error("[journal]", err);
-      setError(
-        formatSupabaseError(
-          err,
+  const loading =
+    configured &&
+    (sessionsQuery.isPending ||
+      subjectsQuery.isPending ||
+      tasksQuery.isPending);
+  const rawError =
+    sessionsQuery.error ?? subjectsQuery.error ?? tasksQuery.error;
+  const error = !configured
+    ? "Configure o Supabase no arquivo .env.local para visualizar seu diário."
+    : rawError
+      ? formatSupabaseError(
+          rawError,
           "Não foi possível carregar seu diário. Tente novamente.",
-        ),
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [configured]);
+        )
+      : null;
 
-  React.useEffect(() => {
+  const refetch = React.useCallback(async () => {
     if (!configured) {
       return;
     }
+    await Promise.all([
+      sessionsQuery.refetch(),
+      subjectsQuery.refetch(),
+      tasksQuery.refetch(),
+    ]);
+  }, [configured, sessionsQuery, subjectsQuery, tasksQuery]);
 
-    let active = true;
-    const supabase = createClient();
-
-    Promise.all([
-      listStudySessions(supabase),
-      listSubjects(supabase),
-      listTasks(supabase),
-    ])
-      .then(([sessionsData, subjectsData, tasksData]) => {
-        if (!active) return;
-        setSessions(sortSessionsDesc(sessionsData));
-        setSubjects(sortSubjects(subjectsData));
-        setTasks(tasksData);
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (!active) return;
-        console.error("[journal]", err);
-        setError(
-          formatSupabaseError(
-            err,
-            "Não foi possível carregar seu diário. Tente novamente.",
-          ),
-        );
-        setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [configured]);
-
-  const createManual = React.useCallback(async (input: JournalSessionInput) => {
-    const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      throw new Error("Você precisa estar conectado para registrar uma sessão.");
-    }
-
-    const created = await createManualSession(supabase, user.id, input);
-    setError(null);
-    setSessions((prev) => sortSessionsDesc([created, ...prev]));
-    toast.success("Sessão registrada no diário!");
-    return created;
-  }, []);
-
-  const update = React.useCallback(
-    async (sessionId: string, input: JournalSessionInput) => {
+  const createManualMutation = useMutation({
+    mutationFn: async (input: JournalSessionInput) => {
       const supabase = createClient();
-      const updated = await updateStudySession(supabase, sessionId, input);
-      setSessions((prev) =>
-        sortSessionsDesc(
-          prev.map((item) => (item.id === sessionId ? updated : item)),
-        ),
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user) {
+        throw new Error(
+          "Você precisa estar conectado para registrar uma sessão.",
+        );
+      }
+
+      return createManualSession(supabase, user.id, input);
+    },
+    onSuccess: (created) => {
+      queryClient.setQueryData<StudySession[]>(
+        queryKeys.studySessions.all,
+        (prev = []) => sortSessionsDesc([created, ...prev]),
+      );
+      toast.success("Sessão registrada no diário!");
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({
+      sessionId,
+      input,
+    }: {
+      sessionId: string;
+      input: JournalSessionInput;
+    }) => updateStudySession(createClient(), sessionId, input),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<StudySession[]>(
+        queryKeys.studySessions.all,
+        (prev = []) =>
+          sortSessionsDesc(
+            prev.map((item) => (item.id === updated.id ? updated : item)),
+          ),
       );
       toast.success("Sessão atualizada.");
-      return updated;
     },
-    [],
+  });
+
+  const restoreMutation = useMutation({
+    mutationFn: (sessionId: string) =>
+      restoreStudySession(createClient(), sessionId),
+    onSuccess: (restored) => {
+      queryClient.setQueryData<StudySession[]>(
+        queryKeys.studySessions.all,
+        (prev = []) =>
+          sortSessionsDesc(
+            prev.some((item) => item.id === restored.id)
+              ? prev
+              : [restored, ...prev],
+          ),
+      );
+      toast.success("Sessão restaurada.");
+    },
+    onError: (err) => {
+      console.error("[journal]", err);
+      toast.error(
+        formatSupabaseError(err, "Não foi possível desfazer a exclusão."),
+      );
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (session: StudySession) =>
+      softDeleteStudySession(createClient(), session.id),
+    onMutate: async (session) => {
+      await queryClient.cancelQueries({
+        queryKey: queryKeys.studySessions.all,
+      });
+      const previous =
+        queryClient.getQueryData<StudySession[]>(queryKeys.studySessions.all) ??
+        [];
+      queryClient.setQueryData<StudySession[]>(
+        queryKeys.studySessions.all,
+        (prev = []) => prev.filter((item) => item.id !== session.id),
+      );
+      return { previous };
+    },
+    onSuccess: (_data, session) => {
+      toast.success("Sessão excluída do diário.", {
+        action: {
+          label: "Desfazer",
+          onClick: () => {
+            restoreMutation.mutate(session.id);
+          },
+        },
+      });
+    },
+    onError: (err, _session, context) => {
+      console.error("[journal]", err);
+      if (context?.previous) {
+        queryClient.setQueryData<StudySession[]>(
+          queryKeys.studySessions.all,
+          context.previous,
+        );
+      }
+      toast.error(
+        formatSupabaseError(err, "Não foi possível excluir a sessão."),
+      );
+    },
+  });
+
+  const createManual = React.useCallback(
+    (input: JournalSessionInput) => createManualMutation.mutateAsync(input),
+    [createManualMutation],
+  );
+
+  const update = React.useCallback(
+    (sessionId: string, input: JournalSessionInput) =>
+      updateMutation.mutateAsync({ sessionId, input }),
+    [updateMutation],
   );
 
   const deleteSession = React.useCallback(
     async (session: StudySession) => {
-      const previous = sessions;
-      setSessions((prev) => prev.filter((item) => item.id !== session.id));
-
-      try {
-        const supabase = createClient();
-        await softDeleteStudySession(supabase, session.id);
-
-        toast.success("Sessão excluída do diário.", {
-          action: {
-            label: "Desfazer",
-            onClick: () => {
-              void restoreStudySession(supabase, session.id)
-                .then((restored) => {
-                  setSessions((prev) => sortSessionsDesc([restored, ...prev]));
-                  toast.success("Sessão restaurada.");
-                })
-                .catch((err) => {
-                  console.error("[journal]", err);
-                  toast.error(
-                    formatSupabaseError(
-                      err,
-                      "Não foi possível desfazer a exclusão.",
-                    ),
-                  );
-                });
-            },
-          },
-        });
-      } catch (err) {
-        console.error("[journal]", err);
-        setSessions(previous);
-        toast.error(
-          formatSupabaseError(err, "Não foi possível excluir a sessão."),
-        );
-      }
+      deleteMutation.mutate(session);
     },
-    [sessions],
+    [deleteMutation],
   );
 
   const activeSubjects = React.useMemo(
@@ -200,7 +236,7 @@ export function useJournal() {
     taskMap,
     loading,
     error,
-    refetch: loadAll,
+    refetch,
     createManual,
     update,
     deleteSession,

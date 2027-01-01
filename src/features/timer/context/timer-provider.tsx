@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { queryKeys } from "@/lib/query/query-keys";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { formatSupabaseError } from "@/lib/supabase/errors";
@@ -92,6 +94,7 @@ function generateSessionId(): string {
 
 export function TimerProvider({ children }: { children: React.ReactNode }) {
   const configured = isSupabaseConfigured();
+  const queryClient = useQueryClient();
   const state = React.useSyncExternalStore(
     subscribeTimerStore,
     getTimerSnapshot,
@@ -128,6 +131,9 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
         });
 
         if (result.status === "saved") {
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.studySessions.all,
+          });
           toast.success("Sessão de foco salva no seu diário!");
           if (openReflectionDialog) {
             setPendingReflection({
@@ -167,7 +173,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
         );
       }
     },
-    [configured],
+    [configured, queryClient],
   );
 
   const flushPendingSessions = React.useCallback(async () => {
@@ -184,6 +190,9 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (flushedCount > 0) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.studySessions.all,
+        });
         toast.success(
           flushedCount === 1
             ? "1 sessão offline foi sincronizada com seu diário!"
@@ -193,7 +202,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     } finally {
       flushingRef.current = false;
     }
-  }, [configured]);
+  }, [configured, queryClient]);
 
   // Reenvia sessões pendentes quando a conexão com a internet retornar
   React.useEffect(() => {
@@ -483,8 +492,11 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
       setConfig(saved);
       configRef.current = saved;
       commitTimerState((prev) => syncIdleDurationWithConfig(prev, saved));
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.userSettings.all,
+      });
     },
-    [configured],
+    [configured, queryClient],
   );
 
   const saveReflection = React.useCallback(
@@ -492,9 +504,12 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
       const supabase = createClient();
       await updateSessionReflection(supabase, sessionId, input);
       setPendingReflection(null);
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.studySessions.all,
+      });
       toast.success("Anotações salvas no diário!");
     },
-    [],
+    [queryClient],
   );
 
   const clearPendingReflection = React.useCallback(() => {

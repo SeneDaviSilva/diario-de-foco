@@ -37,6 +37,7 @@ Um web app (**PWA instalável no PC e no celular**) de diário de estudos com Po
 - **Next.js 16 (App Router)** + **TypeScript**
 - **Tailwind CSS v4** + componentes estilo **shadcn/ui (Radix)** + **lucide-react**
 - **Supabase** (Auth + Postgres com RLS)
+- **TanStack Query** (cache compartilhado, invalidação e mutações otimistas com rollback)
 - **Zod** + **React Hook Form**
 - **@dnd-kit** (Kanban e ordenação de matérias)
 - **Recharts** (gráficos) + **next-themes** (tema claro/escuro)
@@ -135,7 +136,7 @@ src/
 ├── components/
 │   ├── ui/              # primitivos reutilizáveis (Radix + Tailwind)
 │   ├── layout/          # AppShell (Sidebar desktop + BottomNav mobile)
-│   └── shared/          # ThemeToggle, EmptyState, PageHeader, OfflineBanner, PwaRegister
+│   └── shared/          # ThemeToggle, EmptyState, PageHeader, OfflineBanner, PwaRegister, QueryProvider
 ├── features/
 │   ├── auth/            # components, hooks, schemas e tradução de erros de auth
 │   ├── books/           # components, domain, hooks, services, schemas e constants
@@ -146,6 +147,7 @@ src/
 │   ├── tasks/           # components, domain, hooks, services, schemas e constants
 │   └── timer/           # components, context, domain, services, store, audio e notifications
 ├── lib/
+│   ├── query/           # query-client e query-keys centralizadas (TanStack Query)
 │   ├── supabase/        # client, server, proxy, env, errors, pagination e route-rules
 │   ├── date.ts          # utilitários de fuso local e semana começando na segunda
 │   ├── pwa-install-store.ts # captura global do evento beforeinstallprompt
@@ -160,13 +162,13 @@ src/
 - **`src/app/`**: define rotas, layouts, metadados, tratamento de erro (`error.tsx`, `not-found.tsx`), `manifest.ts` e o Route Handler `/auth/callback`. Mantém as páginas enxutas, delegando a interface para componentes em `src/features/`.
 - **`src/features/<modulo>/`**:
   - `components/`: componentes React de interface da funcionalidade.
-  - `hooks/`: orquestração de estado React, ciclo de vida e chamadas aos services.
+  - `hooks/`: orquestração de estado e cache com **TanStack Query** (`useQuery` / `useMutation`, chaves centralizadas em `src/lib/query/query-keys.ts`, atualizações otimistas com rollback e invalidação cruzada) em `use-tasks`, `use-subjects`, `use-journal` e `use-dashboard`. *(Exceção atual: `use-books.ts` ainda usa estado local com `useState` + `useEffect`.)*
   - `services/`: comunicação direta com o Supabase (`select`, `insert`, `update`, `delete`).
   - `domain/`: lógica pura e determinística (cálculos do timer, streak, heatmap, ordenação, filtros, exportadores CSV/JSON/Obsidian), testada diretamente com Vitest sem depender de DOM ou banco.
   - `schemas.ts`: validação de formulários com Zod.
   - Estruturas específicas: `timer/` usa `context/` (`TimerProvider`) e `store/` (`timer-store.ts` com `useSyncExternalStore`); `settings/` usa `lib/obsidian-fs-sync.ts` para integrar a File System Access API e o IndexedDB.
 - **`src/components/`**: peças compartilhadas sem regra de negócio específica (`ui/` com primitivos Radix, `layout/` com o `AppShell` responsivo e `shared/` com utilitários globais como `OfflineBanner` e `PwaRegister`).
-- **`src/lib/`**: infraestrutura transversal — clients Supabase (`client.ts` para browser, `server.ts` para servidor/route handlers, `proxy.ts` para renovação de sessão), paginação completa via `.range()` (`pagination.ts`, evitando o teto padrão de 1.000 linhas do PostgREST), tradução de erros (`errors.ts`), regras de redirecionamento e sanitização de `next` (`route-rules.ts` rejeitando barra invertida, caracteres de controle e validando origem com `new URL()`), datas locais (`date.ts`) e captura global de instalação PWA (`pwa-install-store.ts`).
+- **`src/lib/`**: infraestrutura transversal — configuração e chaves centralizadas do TanStack Query (`src/lib/query/`), clients Supabase (`client.ts` para browser, `server.ts` para servidor/route handlers, `proxy.ts` para renovação de sessão), paginação completa via `.range()` (`pagination.ts`, evitando o teto padrão de 1.000 linhas do PostgREST), tradução de erros (`errors.ts`), regras de redirecionamento e sanitização de `next` (`route-rules.ts` rejeitando barra invertida, caracteres de controle e validando origem com `new URL()`), datas locais (`date.ts`) e captura global de instalação PWA (`pwa-install-store.ts`).
 - **`src/proxy.ts`**: ponto de entrada da proteção de rotas do Next.js 16 (substitui o antigo `middleware.ts`), excluindo assets estáticos, `sw.js`, `manifest.webmanifest` e `/offline.html`.
 
 ### Fluxo de dados
@@ -176,22 +178,27 @@ O fluxo padrão de leitura e escrita do aplicativo segue a direção abaixo:
 ```mermaid
 flowchart LR
     UI["Tela / Componente (src/features/*/components)"]
-    Hook["Hook (use-*)"]
+    Hook["Hook (TanStack Query: useQuery / useMutation)"]
+    Cache[("QueryClient Cache (query-keys.ts)")]
     Service["Service (*-service.ts)"]
     Supabase["Supabase Client (Browser + RLS)"]
     DB[("Postgres (RLS por user_id)")]
 
     UI --> Hook
+    Hook <--> Cache
     Hook --> Service
     Service --> Supabase
     Supabase --> DB
 ```
 
+Os hooks `use-tasks`, `use-subjects`, `use-journal`, `use-dashboard` e o componente `focus-view.tsx` compartilham as mesmas chaves de `src/lib/query/query-keys.ts` (`subjects`, `subjectGroups`, `tasks`, `studySessions`, `userSettings`), evitando recargas duplicadas ao alternar abas. Mutações de movimentação, ordenação, arquivamento e exclusão aplicam atualização otimista com rollback automático em `onError`; o `TimerProvider` invalida `studySessions` ao salvar ou sincronizar sessões e reflexões; e o logout (`signOut` ou evento `SIGNED_OUT` em `use-current-user.ts`) executa `queryClient.clear()` para nunca vazar cache entre contas.
+
 **Onde o código atual foge desse fluxo padrão:**
 
 - **Autenticação (`src/features/auth/`):** `login-form.tsx`, `register-form.tsx`, `forgot-password-form.tsx`, `reset-password-form.tsx` e `use-current-user.ts` chamam `createClient()` / `supabase.auth.*` diretamente, sem passar por um arquivo `service`.
 - **Configurações e exclusão de matéria:** `appearance-settings.tsx`, `study-preferences-card.tsx`, `data-export-card.tsx` e `delete-subject-dialog.tsx` instanciam `createClient()` e invocam `services` diretamente no componente, sem hook intermediário.
-- **Timer:** `focus-view.tsx` carrega matérias e tarefas com `createClient()` dentro de `useEffect`; `timer-provider.tsx` acessa `createClient()` e `timer-service.ts` diretamente no Context.
+- **Timer:** `timer-provider.tsx` acessa `createClient()` e `timer-service.ts` diretamente no Context (e invalida o cache do TanStack Query após persistências).
+- **Livros (`use-books.ts`):** ainda gerencia carregamento e mutações com `useState` / `useEffect` locais em vez de TanStack Query.
 - **Sincronização Obsidian no navegador:** `src/features/settings/lib/obsidian-fs-sync.ts` instancia `createClient()` e consome services de leitura diretamente fora de um hook.
 - **Callback OAuth/e-mail:** `src/app/auth/callback/route.ts` usa `src/lib/supabase/server.ts` (client server-side com cookies), como esperado para um Route Handler.
 
@@ -216,6 +223,7 @@ flowchart LR
 | **Feature-based em vez de Clean Architecture / DDD** | Mantém coesão por funcionalidade e regras puras testáveis em `domain/`, evitando boilerplate de camadas abstratas desnecessárias para o escopo atual. |
 | **Next.js 16 App Router com `src/proxy.ts`** | Acompanha a convenção oficial desta versão do Next.js (substituindo `middleware.ts`) e aproveita `cacheComponents: true` com separação clara entre rotas públicas `(auth)` e privadas `(app)`. |
 | **Supabase + RLS + SQL idempotente em `supabase/sql/`** | Elimina a necessidade de manter uma API intermediária para CRUD simples, delegando isolamento de dados ao próprio Postgres e permitindo aplicar mudanças de schema pelo SQL Editor com segurança na reexecução. |
+| **TanStack Query com query keys centralizadas** | Elimina `useEffect` repetidos e recargas redundantes entre rotas, padroniza mutações otimistas com rollback e garante limpeza completa do cache no logout (`queryClient.clear()`). |
 | **Motor de timer por timestamps + `client_id`** | Evita *drift* causado por throttling do navegador em segundo plano e garante idempotência no salvamento e reenvio de sessões offline. |
 | **Service Worker manual (`public/sw.js`)** | Entrega instalação PWA e fallback offline com código auditável e previsível, sem depender de plugins de bundler sujeitos a incompatibilidades com Turbopack. |
 | **`@dnd-kit` (Kanban e matérias)** | Suporta ponteiro, toque (com atraso para não travar rolagem) e teclado com acessibilidade adequada. |

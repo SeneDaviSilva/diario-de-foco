@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Sora } from "next/font/google";
 import { Toaster } from "sonner";
 import { PwaRegister } from "@/components/shared/pwa-register";
+import { QueryProvider } from "@/components/shared/query-provider";
 import { ThemeProvider } from "@/components/shared/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
@@ -67,18 +68,20 @@ export default function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
-          <TooltipProvider delayDuration={200}>
-            <PwaRegister />
-            {children}
-            <Toaster
-              richColors
-              closeButton
-              position="bottom-right"
-              toastOptions={{
-                className: "font-sans",
-              }}
-            />
-          </TooltipProvider>
+          <QueryProvider>
+            <TooltipProvider delayDuration={200}>
+              <PwaRegister />
+              {children}
+              <Toaster
+                richColors
+                closeButton
+                position="bottom-right"
+                toastOptions={{
+                  className: "font-sans",
+                }}
+              />
+            </TooltipProvider>
+          </QueryProvider>
         </ThemeProvider>
       </body>
     </html>
