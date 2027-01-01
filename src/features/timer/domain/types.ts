@@ -50,6 +50,10 @@ export interface CompletedFocusRecord {
   durationSeconds: number;
 }
 
+export interface PendingFocusSession extends CompletedFocusRecord {
+  userId: string;
+}
+
 export interface CompletePhaseResult {
   nextState: PersistedTimerState;
   record: CompletedFocusRecord | null;

@@ -95,6 +95,7 @@ Execute os scripts em `supabase/sql/` **nesta ordem exata** pelo SQL Editor do S
 4. `supabase/sql/04_subject_groups.sql` — cria `subject_groups` (grupos/pacotes de matérias) e adiciona `group_id` opcional em `subjects`.
 5. `supabase/sql/05_subject_ordering.sql` — adiciona `position` em `subjects` para persistir a ordenação personalizada via arrastar e soltar, com preenchimento inicial seguro e índice composto.
 6. `supabase/sql/06_books.sql` — cria o enum `book_status` e a tabela `books` (estante de livros com progresso, avaliação, resumo, aprendizados e citações), com RLS, índices e trigger `updated_at`.
+7. `supabase/sql/07_delete_subject_rpc.sql` — cria a função Postgres `delete_subject_atomic` (`security invoker`) para excluir uma matéria (e opcionalmente suas sessões) em uma única transação atômica, respeitando RLS.
 
 No painel do Supabase em **Authentication → URL Configuration**, configure:
 
@@ -122,7 +123,8 @@ supabase/sql/
 ├── 03_indexes_and_triggers.sql
 ├── 04_subject_groups.sql
 ├── 05_subject_ordering.sql
-└── 06_books.sql
+├── 06_books.sql
+└── 07_delete_subject_rpc.sql
 src/
 ├── app/
 │   ├── (auth)/          # login, cadastro, esqueci-senha, redefinir-senha
@@ -144,7 +146,7 @@ src/
 │   ├── tasks/           # components, domain, hooks, services, schemas e constants
 │   └── timer/           # components, context, domain, services, store, audio e notifications
 ├── lib/
-│   ├── supabase/        # client, server, proxy, env, errors e route-rules
+│   ├── supabase/        # client, server, proxy, env, errors, pagination e route-rules
 │   ├── date.ts          # utilitários de fuso local e semana começando na segunda
 │   ├── pwa-install-store.ts # captura global do evento beforeinstallprompt
 │   └── utils.ts         # cn(), formatação de relógio e durações
@@ -164,7 +166,7 @@ src/
   - `schemas.ts`: validação de formulários com Zod.
   - Estruturas específicas: `timer/` usa `context/` (`TimerProvider`) e `store/` (`timer-store.ts` com `useSyncExternalStore`); `settings/` usa `lib/obsidian-fs-sync.ts` para integrar a File System Access API e o IndexedDB.
 - **`src/components/`**: peças compartilhadas sem regra de negócio específica (`ui/` com primitivos Radix, `layout/` com o `AppShell` responsivo e `shared/` com utilitários globais como `OfflineBanner` e `PwaRegister`).
-- **`src/lib/`**: infraestrutura transversal — clients Supabase (`client.ts` para browser, `server.ts` para servidor/route handlers, `proxy.ts` para renovação de sessão), tradução de erros (`errors.ts`), regras de redirecionamento (`route-rules.ts`), datas locais (`date.ts`) e captura global de instalação PWA (`pwa-install-store.ts`).
+- **`src/lib/`**: infraestrutura transversal — clients Supabase (`client.ts` para browser, `server.ts` para servidor/route handlers, `proxy.ts` para renovação de sessão), paginação completa via `.range()` (`pagination.ts`, evitando o teto padrão de 1.000 linhas do PostgREST), tradução de erros (`errors.ts`), regras de redirecionamento e sanitização de `next` (`route-rules.ts` rejeitando barra invertida, caracteres de controle e validando origem com `new URL()`), datas locais (`date.ts`) e captura global de instalação PWA (`pwa-install-store.ts`).
 - **`src/proxy.ts`**: ponto de entrada da proteção de rotas do Next.js 16 (substitui o antigo `middleware.ts`), excluindo assets estáticos, `sw.js`, `manifest.webmanifest` e `/offline.html`.
 
 ### Fluxo de dados
@@ -198,13 +200,13 @@ flowchart LR
 1. Cada requisição protegida passa por `src/proxy.ts` → `updateSession()` (`src/lib/supabase/proxy.ts`).
 2. `updateSession()` chama `supabase.auth.getUser()` para validar e renovar os cookies de sessão no servidor, e delega a decisão de redirecionamento para `getAuthRedirect()` (`src/lib/supabase/route-rules.ts`).
 3. O Route Handler `src/app/auth/callback/route.ts` conclui confirmações de e-mail e recuperação de senha usando o client server-side.
-4. Todas as **6 tabelas** (`subjects`, `subject_groups`, `tasks`, `study_sessions`, `user_settings` e `books`) possuem **Row Level Security (RLS)** habilitada, garantindo que cada usuário autenticado acesse apenas registros cujo `user_id` corresponda à sua conta. Os detalhes e a ordem exata de criação estão na seção [Banco de dados (Supabase SQL Editor)](#banco-de-dados-supabase-sql-editor) (`01_schema.sql` até `06_books.sql`).
+4. Todas as **6 tabelas** (`subjects`, `subject_groups`, `tasks`, `study_sessions`, `user_settings` e `books`) possuem **Row Level Security (RLS)** habilitada, garantindo que cada usuário autenticado acesse apenas registros cujo `user_id` corresponda à sua conta. Leituras potencialmente longas (`listStudySessions`, `listTasks` e `scripts/sync-obsidian.mjs`) usam paginação por `.range()` até esgotar os registros, e a exclusão de matéria roda em transação única via RPC `delete_subject_atomic` (`security invoker`). Os detalhes e a ordem exata de criação estão na seção [Banco de dados (Supabase SQL Editor)](#banco-de-dados-supabase-sql-editor) (`01_schema.sql` até `07_delete_subject_rpc.sql`).
 
 ### Timer por timestamps, fila offline e PWA
 
 - **Precisão independente de `setInterval`:** o motor puro (`src/features/timer/domain/timer-engine.ts`) calcula tempo decorrido/restante usando `startedAtMs`, `pausedAtMs` e `accumulatedPausedMs`. O intervalo só dispara atualizações visuais, garantindo que o relógio continue exato em abas em segundo plano, após recarregar ou fechar e reabrir o navegador.
 - **Store persistente e sincronizado:** `src/features/timer/store/timer-store.ts` centraliza o estado do timer em `localStorage` e expõe assinaturas via `useSyncExternalStore`.
-- **Fila offline e idempotência:** se uma sessão de foco (`>= 60 s`) falha ao salvar no Supabase, ela é guardada em `localStorage` (`timer-storage.ts`) com um `client_id` único (UUID). A constraint de unicidade em `study_sessions` impede registros duplicados quando a fila é reenviada.
+- **Fila offline e idempotência:** se uma sessão de foco (`>= 60 s`) não puder ser enviada (sem internet ou falha transitória), `offline-session-sync.ts` lê a sessão local com `getSession()` (sem depender de rede), grava o item em `localStorage` (`timer-storage.ts`) com `client_id` único e `userId` da conta atual, e só exibe *"Sessão expirada"* quando não há sessão local. O reenvio acontece no carregamento e no evento `"online"` do navegador, sincronizando apenas os registros da conta autenticada; a constraint de unicidade em `study_sessions` impede duplicatas.
 - **PWA e Service Worker:** `src/app/manifest.ts` gera o manifest dinâmico e `public/sw.js` implementa *Network-First* para navegações (com fallback para `/offline.html`) e *Cache-First* para `/_next/static/` e `/icons/`. O componente `OfflineBanner` alerta perda de conexão e `src/lib/pwa-install-store.ts` captura o evento `beforeinstallprompt` globalmente em `PwaRegister`.
 
 ### Decisões técnicas

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fetchAllPages } from "@/lib/supabase/pagination";
 import type { Database, Task } from "@/types/database";
 import type { TaskPositionUpdate } from "../domain/task-rules";
 import type { TaskFormInput } from "../schemas";
@@ -6,18 +7,16 @@ import type { TaskFormInput } from "../schemas";
 type Client = SupabaseClient<Database>;
 
 export async function listTasks(supabase: Client): Promise<Task[]> {
-  const { data, error } = await supabase
-    .from("tasks")
-    .select("*")
-    .is("deleted_at", null)
-    .order("position", { ascending: true })
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    throw error;
-  }
-
-  return data ?? [];
+  return fetchAllPages((from, to) =>
+    supabase
+      .from("tasks")
+      .select("*")
+      .is("deleted_at", null)
+      .order("position", { ascending: true })
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
 }
 
 export async function createTask(

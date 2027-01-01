@@ -31,17 +31,27 @@ describe("isPublicRoute", () => {
 });
 
 describe("sanitizeNextPath", () => {
-  it("allows safe relative paths", () => {
+  it("allows safe relative paths including query strings and hashes", () => {
     expect(sanitizeNextPath("/tarefas")).toBe("/tarefas");
     expect(sanitizeNextPath("/foco?tarefa=123")).toBe("/foco?tarefa=123");
+    expect(sanitizeNextPath("/foco?tarefa=123#topo")).toBe(
+      "/foco?tarefa=123#topo",
+    );
     expect(sanitizeNextPath("  /diario  ")).toBe("/diario");
   });
 
-  it("falls back to root for missing or external URLs", () => {
+  it("falls back to root for missing, external, backslash, or control-char URLs", () => {
     expect(sanitizeNextPath(null)).toBe("/");
     expect(sanitizeNextPath(undefined)).toBe("/");
     expect(sanitizeNextPath("")).toBe("/");
     expect(sanitizeNextPath("//evil.com")).toBe("/");
+    expect(sanitizeNextPath("///evil.com")).toBe("/");
+    expect(sanitizeNextPath("/\\evil.com")).toBe("/");
+    expect(sanitizeNextPath("/\\@evil.com")).toBe("/");
+    expect(sanitizeNextPath("/foo\\bar")).toBe("/");
+    expect(sanitizeNextPath("/ok\r\nSet-Cookie: a=1")).toBe("/");
+    expect(sanitizeNextPath("/ok\t/path")).toBe("/");
+    expect(sanitizeNextPath("/ok\u0000")).toBe("/");
     expect(sanitizeNextPath("https://evil.com")).toBe("/");
     expect(sanitizeNextPath("tarefas")).toBe("/");
   });

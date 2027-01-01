@@ -31,6 +31,13 @@ export function formatSupabaseError(error: unknown, fallback: string): string {
   const normalizedMessage = (message ?? "").toLowerCase();
 
   if (
+    (code === "PGRST202" || code === "42883") &&
+    normalizedMessage.includes("delete_subject_atomic")
+  ) {
+    return "Função de exclusão atômica ainda não criada no Supabase. Execute o script supabase/sql/07_delete_subject_rpc.sql no SQL Editor do Supabase.";
+  }
+
+  if (
     (code === "42703" || code === "PGRST204") &&
     normalizedMessage.includes("position")
   ) {

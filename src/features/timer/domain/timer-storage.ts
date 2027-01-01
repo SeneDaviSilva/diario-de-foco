@@ -1,4 +1,4 @@
-import type { CompletedFocusRecord, PersistedTimerState } from "./types";
+import type { PendingFocusSession, PersistedTimerState } from "./types";
 
 export const TIMER_STORAGE_KEY = "diario-de-foco:timer:v1";
 export const PENDING_SESSIONS_STORAGE_KEY = "diario-de-foco:pending-sessions:v1";
@@ -71,8 +71,9 @@ export function saveTimerState(
 }
 
 export function loadPendingSessions(
+  userId?: string,
   storage: Storage | null = typeof window !== "undefined" ? window.localStorage : null,
-): CompletedFocusRecord[] {
+): PendingFocusSession[] {
   if (!storage) {
     return [];
   }
@@ -88,28 +89,36 @@ export function loadPendingSessions(
       return [];
     }
 
-    return parsed.filter(
-      (item): item is CompletedFocusRecord =>
+    const validItems = parsed.filter(
+      (item): item is PendingFocusSession =>
         typeof item === "object" &&
         item !== null &&
-        typeof (item as CompletedFocusRecord).clientId === "string" &&
-        typeof (item as CompletedFocusRecord).subjectId === "string" &&
-        typeof (item as CompletedFocusRecord).durationSeconds === "number",
+        typeof (item as PendingFocusSession).userId === "string" &&
+        (item as PendingFocusSession).userId.length > 0 &&
+        typeof (item as PendingFocusSession).clientId === "string" &&
+        typeof (item as PendingFocusSession).subjectId === "string" &&
+        typeof (item as PendingFocusSession).durationSeconds === "number",
     );
+
+    if (userId !== undefined) {
+      return validItems.filter((item) => item.userId === userId);
+    }
+
+    return validItems;
   } catch {
     return [];
   }
 }
 
 export function enqueuePendingSession(
-  record: CompletedFocusRecord,
+  record: PendingFocusSession,
   storage: Storage | null = typeof window !== "undefined" ? window.localStorage : null,
 ): void {
-  if (!storage) {
+  if (!storage || !record.userId) {
     return;
   }
 
-  const current = loadPendingSessions(storage);
+  const current = loadPendingSessions(undefined, storage);
   if (current.some((item) => item.clientId === record.clientId)) {
     return;
   }
@@ -132,7 +141,7 @@ export function removePendingSession(
     return;
   }
 
-  const next = loadPendingSessions(storage).filter(
+  const next = loadPendingSessions(undefined, storage).filter(
     (item) => item.clientId !== clientId,
   );
 

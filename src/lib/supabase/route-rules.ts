@@ -25,17 +25,37 @@ export function isPublicRoute(pathname: string): boolean {
   );
 }
 
+const SAFE_ORIGIN = "https://diario-de-foco.invalid";
+const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F]/;
+
 export function sanitizeNextPath(next: string | null | undefined): string {
-  if (!next) {
+  if (!next || CONTROL_CHARS_REGEX.test(next)) {
     return "/";
   }
 
   const trimmed = next.trim();
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) {
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.includes("\\")
+  ) {
     return "/";
   }
 
-  return trimmed;
+  try {
+    const parsed = new URL(trimmed, SAFE_ORIGIN);
+    if (
+      parsed.origin !== SAFE_ORIGIN ||
+      !parsed.pathname.startsWith("/") ||
+      parsed.pathname.startsWith("//")
+    ) {
+      return "/";
+    }
+
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return "/";
+  }
 }
 
 export function getAuthRedirect(

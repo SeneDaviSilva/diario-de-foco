@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fetchAllPages } from "@/lib/supabase/pagination";
 import type { Database, StudySession } from "@/types/database";
 import { buildSessionTimestamps } from "../domain/journal-rules";
 import type { JournalSessionInput } from "../schemas";
@@ -8,17 +9,15 @@ type Client = SupabaseClient<Database>;
 export async function listStudySessions(
   supabase: Client,
 ): Promise<StudySession[]> {
-  const { data, error } = await supabase
-    .from("study_sessions")
-    .select("*")
-    .is("deleted_at", null)
-    .order("started_at", { ascending: false });
-
-  if (error) {
-    throw error;
-  }
-
-  return data ?? [];
+  return fetchAllPages((from, to) =>
+    supabase
+      .from("study_sessions")
+      .select("*")
+      .is("deleted_at", null)
+      .order("started_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
 }
 
 export async function createManualSession(

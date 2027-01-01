@@ -21,11 +21,6 @@ import {
   syncIdleDurationWithConfig,
 } from "../domain/timer-engine";
 import {
-  enqueuePendingSession,
-  loadPendingSessions,
-  removePendingSession,
-} from "../domain/timer-storage";
-import {
   DEFAULT_TIMER_CONFIG,
   type CompletedFocusRecord,
   type PersistedTimerState,
@@ -33,6 +28,11 @@ import {
   type TimerMode,
 } from "../domain/types";
 import { sendTimerNotification } from "../notifications";
+import {
+  flushPendingFocusSessions,
+  persistFocusSessionWithOfflineQueue,
+  registerOnlineFlushListener,
+} from "../services/offline-session-sync";
 import {
   getUserTimerSettings,
   recordFocusSession,
@@ -121,34 +121,48 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
 
       try {
         const supabase = createClient();
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
+        const result = await persistFocusSessionWithOfflineQueue({
+          supabase,
+          record,
+          recordSession: recordFocusSession,
+        });
 
-        if (!user) {
-          enqueuePendingSession(record);
-          toast.error("Sessão expirada. Faça login para sincronizar seu foco salvo.");
+        if (result.status === "saved") {
+          toast.success("Sessão de foco salva no seu diário!");
+          if (openReflectionDialog) {
+            setPendingReflection({
+              sessionId: result.saved.id,
+              durationSeconds: result.saved.duration_seconds,
+              subjectId: result.saved.subject_id,
+              taskId: result.saved.task_id,
+            });
+          }
           return;
         }
 
-        const saved = await recordFocusSession(supabase, user.id, record);
-        removePendingSession(record.clientId);
-
-        if (openReflectionDialog) {
-          setPendingReflection({
-            sessionId: saved.id,
-            durationSeconds: saved.duration_seconds,
-            subjectId: saved.subject_id,
-            taskId: saved.task_id,
-          });
+        if (result.status === "queued-offline") {
+          toast.info(result.message);
+          return;
         }
+
+        if (result.status === "no-session") {
+          toast.error(result.message);
+          return;
+        }
+
+        console.error("[timer] Failed to save study session:", result.error);
+        toast.error(
+          formatSupabaseError(
+            result.error,
+            "Não foi possível salvar agora — a sessão ficou guardada neste dispositivo para reenvio automático.",
+          ),
+        );
       } catch (err) {
-        console.error("[timer] Failed to save study session:", err);
-        enqueuePendingSession(record);
+        console.error("[timer] Unexpected error saving study session:", err);
         toast.error(
           formatSupabaseError(
             err,
-            "Não foi possível salvar agora — a sessão ficou guardada neste dispositivo para reenvio automático.",
+            "Não foi possível salvar agora — tente novamente.",
           ),
         );
       }
@@ -161,34 +175,36 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const pending = loadPendingSessions();
-    if (pending.length === 0) {
-      return;
-    }
-
     flushingRef.current = true;
     try {
       const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      const { flushedCount } = await flushPendingFocusSessions({
+        supabase,
+        recordSession: recordFocusSession,
+      });
 
-      if (!user) {
-        return;
-      }
-
-      for (const record of pending) {
-        try {
-          await recordFocusSession(supabase, user.id, record);
-          removePendingSession(record.clientId);
-        } catch {
-          // Mantém na fila para a próxima tentativa
-        }
+      if (flushedCount > 0) {
+        toast.success(
+          flushedCount === 1
+            ? "1 sessão offline foi sincronizada com seu diário!"
+            : `${flushedCount} sessões offline foram sincronizadas com seu diário!`,
+        );
       }
     } finally {
       flushingRef.current = false;
     }
   }, [configured]);
+
+  // Reenvia sessões pendentes quando a conexão com a internet retornar
+  React.useEffect(() => {
+    if (!configured) {
+      return;
+    }
+
+    return registerOnlineFlushListener(() => {
+      void flushPendingSessions();
+    });
+  }, [configured, flushPendingSessions]);
 
   // Carrega user_settings e tenta reenviar sessões pendentes
   React.useEffect(() => {
@@ -400,8 +416,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     commitTimerState(nextState);
 
     if (record) {
-      toast.success("Sessão de foco salva no seu diário!");
-      setAnnouncement("Sessão de foco salva.");
+      setAnnouncement("Sessão de foco finalizada.");
       void persistCompletedRecord(record, true);
     } else if (discardedShortFocus) {
       toast.info("Sessão menor que 1 minuto foi descartada.");
@@ -423,7 +438,6 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     commitTimerState(nextState);
 
     if (record) {
-      toast.success("Foco salvo antes de avançar para a pausa!");
       void persistCompletedRecord(record, true);
     } else if (discardedShortFocus) {
       toast.info("Foco menor que 1 minuto descartado ao pular.");

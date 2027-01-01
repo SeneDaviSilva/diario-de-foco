@@ -499,6 +499,19 @@ function buildBookMarkdown(book, subjectName) {
   return [...yamlLines, ...bodyLines].join("\n");
 }
 
+async function fetchAllRows(fetchPage, pageSize = 1000) {
+  const allRows = [];
+  for (let from = 0; ; from += pageSize) {
+    const to = from + pageSize - 1;
+    const { data, error } = await fetchPage(from, to);
+    if (error) throw error;
+    const rows = data ?? [];
+    allRows.push(...rows);
+    if (rows.length < pageSize) break;
+  }
+  return allRows;
+}
+
 async function main() {
   const { supabaseUrl, supabaseAnonKey } = loadEnv();
   if (!supabaseUrl || !supabaseAnonKey) {
@@ -519,32 +532,49 @@ async function main() {
   const user = await authenticate(supabase);
   console.log(`Autenticado como ${user.email}. Buscando dados...`);
 
-  const [subjectsRes, groupsRes, tasksRes, sessionsRes, booksRes] =
-    await Promise.all([
-      supabase.from("subjects").select("*").order("name", { ascending: true }),
+  const [subjects, groups, tasks, sessions, books] = await Promise.all([
+    fetchAllRows((from, to) =>
+      supabase
+        .from("subjects")
+        .select("*")
+        .order("name", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
+    fetchAllRows((from, to) =>
       supabase
         .from("subject_groups")
         .select("*")
-        .order("position", { ascending: true }),
-      supabase.from("tasks").select("*").is("deleted_at", null),
+        .order("position", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from("tasks")
+        .select("*")
+        .is("deleted_at", null)
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
+    fetchAllRows((from, to) =>
       supabase
         .from("study_sessions")
         .select("*")
         .is("deleted_at", null)
-        .order("started_at", { ascending: true }),
-      supabase.from("books").select("*").is("deleted_at", null),
-    ]);
-
-  if (subjectsRes.error) throw subjectsRes.error;
-  if (groupsRes.error) throw groupsRes.error;
-  if (tasksRes.error) throw tasksRes.error;
-  if (sessionsRes.error) throw sessionsRes.error;
-
-  const subjects = subjectsRes.data ?? [];
-  const groups = groupsRes.data ?? [];
-  const tasks = tasksRes.data ?? [];
-  const sessions = sessionsRes.data ?? [];
-  const books = booksRes.error ? [] : (booksRes.data ?? []);
+        .order("started_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from("books")
+        .select("*")
+        .is("deleted_at", null)
+        .order("id", { ascending: true })
+        .range(from, to),
+    ).catch(() => []),
+  ]);
 
   const groupNameMap = new Map(groups.map((g) => [g.id, g.name]));
   const subjectMap = new Map(subjects.map((s) => [s.id, s]));

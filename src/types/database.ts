@@ -341,7 +341,15 @@ export interface Database {
       };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      delete_subject_atomic: {
+        Args: {
+          p_subject_id: string;
+          p_delete_sessions?: boolean;
+        };
+        Returns: undefined;
+      };
+    };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };

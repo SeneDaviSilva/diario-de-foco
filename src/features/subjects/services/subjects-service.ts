@@ -322,32 +322,10 @@ export async function deleteSubject(
   subjectId: string,
   options?: { deleteSessions?: boolean },
 ): Promise<void> {
-  if (options?.deleteSessions) {
-    const { error: sessionsError } = await supabase
-      .from("study_sessions")
-      .delete()
-      .eq("subject_id", subjectId);
-
-    if (sessionsError) {
-      throw sessionsError;
-    }
-  } else {
-    // Limpa eventuais sessões já na lixeira (soft-delete) para não travar a FK RESTRICT
-    const { error: trashedSessionsError } = await supabase
-      .from("study_sessions")
-      .delete()
-      .eq("subject_id", subjectId)
-      .not("deleted_at", "is", null);
-
-    if (trashedSessionsError) {
-      throw trashedSessionsError;
-    }
-  }
-
-  const { error } = await supabase
-    .from("subjects")
-    .delete()
-    .eq("id", subjectId);
+  const { error } = await supabase.rpc("delete_subject_atomic", {
+    p_subject_id: subjectId,
+    p_delete_sessions: Boolean(options?.deleteSessions),
+  });
 
   if (error) {
     throw error;
