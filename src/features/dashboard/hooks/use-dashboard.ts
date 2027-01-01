@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { listStudySessions } from "@/features/journal/services/journal-service";
 import { getFullUserSettings } from "@/features/settings/services/settings-service";
 import { sortSubjects } from "@/features/subjects/domain/subject-helpers";
 import { listSubjects } from "@/features/subjects/services/subjects-service";
@@ -11,14 +10,26 @@ import { queryKeys } from "@/lib/query/query-keys";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { formatSupabaseError } from "@/lib/supabase/errors";
-import type { StudySession, Task } from "@/types/database";
+import type { Task } from "@/types/database";
+import {
+  getBrowserTimeZone,
+  getDashboardSummary,
+} from "../services/dashboard-service";
 
 const DEFAULT_DAILY_GOAL_MINUTES = 120;
-const EMPTY_SESSIONS: StudySession[] = [];
 const EMPTY_TASKS: Task[] = [];
+
+function subscribeNoop(): () => void {
+  return () => {};
+}
 
 export function useDashboard() {
   const configured = isSupabaseConfigured();
+  const timeZone = React.useSyncExternalStore(
+    subscribeNoop,
+    getBrowserTimeZone,
+    () => "UTC",
+  );
   // Capturado apenas no cliente após montagem (compatível com cacheComponents)
   const [referenceDate, setReferenceDate] = React.useState<Date | null>(null);
 
@@ -29,9 +40,9 @@ export function useDashboard() {
     return () => window.clearTimeout(id);
   }, []);
 
-  const sessionsQuery = useQuery({
-    queryKey: queryKeys.studySessions.all,
-    queryFn: () => listStudySessions(createClient()),
+  const summaryQuery = useQuery({
+    queryKey: queryKeys.dashboard.summary(timeZone),
+    queryFn: () => getDashboardSummary(createClient(), timeZone),
     enabled: configured,
   });
 
@@ -62,7 +73,7 @@ export function useDashboard() {
     enabled: configured,
   });
 
-  const sessions = sessionsQuery.data ?? EMPTY_SESSIONS;
+  const summary = summaryQuery.data ?? null;
   const subjects = React.useMemo(
     () => sortSubjects(subjectsQuery.data ?? []),
     [subjectsQuery.data],
@@ -73,12 +84,12 @@ export function useDashboard() {
 
   const loading =
     configured &&
-    (sessionsQuery.isPending ||
+    (summaryQuery.isPending ||
       subjectsQuery.isPending ||
       tasksQuery.isPending ||
       settingsQuery.isPending);
   const rawError =
-    sessionsQuery.error ??
+    summaryQuery.error ??
     subjectsQuery.error ??
     tasksQuery.error ??
     settingsQuery.error;
@@ -97,15 +108,15 @@ export function useDashboard() {
     }
     setReferenceDate(new Date());
     await Promise.all([
-      sessionsQuery.refetch(),
+      summaryQuery.refetch(),
       subjectsQuery.refetch(),
       tasksQuery.refetch(),
       settingsQuery.refetch(),
     ]);
-  }, [configured, sessionsQuery, subjectsQuery, tasksQuery, settingsQuery]);
+  }, [configured, summaryQuery, subjectsQuery, tasksQuery, settingsQuery]);
 
   return {
-    sessions,
+    summary,
     subjects,
     tasks,
     dailyGoalMinutes,

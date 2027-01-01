@@ -453,6 +453,12 @@ export function useSubjects() {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.studySessions.all,
       });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.dashboard.all,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.journal.all,
+      });
       toast.success(`Matéria "${variables.subject.name}" excluída.`);
       void runBackgroundObsidianSync();
     },

@@ -375,6 +375,24 @@ export interface Database {
         };
         Returns: Database["public"]["Tables"]["subject_groups"]["Row"];
       };
+      get_dashboard_summary: {
+        Args: {
+          p_timezone?: string;
+        };
+        Returns: Json;
+      };
+      list_journal_sessions_page: {
+        Args: {
+          p_timezone?: string;
+          p_subject_id?: string | null;
+          p_period?: string;
+          p_rating?: string;
+          p_query?: string;
+          p_limit?: number;
+          p_offset?: number;
+        };
+        Returns: Json;
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { StudySession, Subject, Task } from "@/types/database";
 import {
   buildAnnualHeatmap,
+  buildAnnualHeatmapFromTotals,
   buildDailyHoursSeries,
+  buildDailyHoursSeriesFromTotals,
   buildSubjectDistribution,
+  buildSubjectDistributionFromTotals,
   buildTaskSummary,
   buildWeeklySubjectGoals,
+  buildWeeklySubjectGoalsFromTotals,
   calculatePeriodTotals,
   calculateStreak,
 } from "./dashboard-metrics";
@@ -248,5 +252,57 @@ describe("buildTaskSummary", () => {
     expect(summary.completionRate).toBe(25);
     expect(summary.overdueTasks.map((t) => t.id)).toEqual(["2"]);
     expect(summary.upcomingTasks.map((t) => t.id)).toEqual(["3"]);
+  });
+});
+
+describe("SQL aggregate helpers (*FromTotals)", () => {
+  it("builds daily series, subject distribution, weekly goals, and heatmap from aggregated totals", () => {
+    const subjects = [
+      makeSubject("java", "Java", "#475569", 120),
+      makeSubject("math", "Matemática", "#E5533D", 60),
+      makeSubject("old", "Antiga", "#2F9E7A", 60, true),
+    ];
+
+    const dailyTotals = [
+      { dateKey: "2026-12-24", seconds: 90 * 60 },
+      { dateKey: "2026-12-23", seconds: 70 * 60 },
+      { dateKey: "2026-12-22", seconds: 40 * 60 },
+      { dateKey: "2026-12-21", seconds: 15 * 60 },
+    ];
+
+    const series = buildDailyHoursSeriesFromTotals(dailyTotals, 7, TODAY);
+    expect(series).toHaveLength(7);
+    expect(series[6]?.dateKey).toBe("2026-12-24");
+    expect(series[6]?.hours).toBe(1.5);
+
+    const distribution = buildSubjectDistributionFromTotals(
+      [
+        { subjectId: "java", seconds: 90 * 60 },
+        { subjectId: "math", seconds: 30 * 60 },
+      ],
+      subjects,
+    );
+    expect(distribution.map((item) => item.subjectId)).toEqual(["java", "math"]);
+    expect(distribution[0]?.percentage).toBe(75);
+    expect(distribution[1]?.percentage).toBe(25);
+
+    const goals = buildWeeklySubjectGoalsFromTotals(
+      [
+        { subjectId: "java", seconds: 90 * 60 },
+        { subjectId: "math", seconds: 30 * 60 },
+        { subjectId: "old", seconds: 120 * 60 },
+      ],
+      subjects,
+    );
+    expect(goals.map((g) => g.subjectId)).toEqual(["java", "math"]);
+    expect(goals[0]?.rawPercentage).toBe(75);
+    expect(goals[1]?.achieved).toBe(false);
+
+    const heatmap = buildAnnualHeatmapFromTotals(dailyTotals, TODAY);
+    expect(heatmap.weeks).toHaveLength(53);
+    expect(heatmap.totalActiveDays).toBe(4);
+    expect(heatmap.weeks[52]?.[0]?.dateKey).toBe("2026-12-21");
+    expect(heatmap.weeks[52]?.[0]?.level).toBe(1);
+    expect(heatmap.weeks[52]?.[3]?.level).toBe(3);
   });
 });

@@ -9,11 +9,11 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { cn, formatDuration } from "@/lib/utils";
-import type { StudySession } from "@/types/database";
-import { buildAnnualHeatmap } from "../domain/dashboard-metrics";
+import { buildAnnualHeatmapFromTotals } from "../domain/dashboard-metrics";
+import type { DailySecondsEntry } from "../services/dashboard-service";
 
 interface AnnualHeatmapProps {
-  sessions: StudySession[];
+  dailyTotals: DailySecondsEntry[];
   referenceDate: Date;
 }
 
@@ -31,10 +31,10 @@ function formatDateKeyPtBr(dateKey: string): string {
   return `${d}/${m}/${y}`;
 }
 
-export function AnnualHeatmap({ sessions, referenceDate }: AnnualHeatmapProps) {
+export function AnnualHeatmap({ dailyTotals, referenceDate }: AnnualHeatmapProps) {
   const { weeks, months, totalActiveDays } = React.useMemo(
-    () => buildAnnualHeatmap(sessions, referenceDate),
-    [sessions, referenceDate],
+    () => buildAnnualHeatmapFromTotals(dailyTotals, referenceDate),
+    [dailyTotals, referenceDate],
   );
 
   const monthByWeek = React.useMemo(

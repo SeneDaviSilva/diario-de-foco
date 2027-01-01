@@ -32,6 +32,14 @@ export function formatSupabaseError(error: unknown, fallback: string): string {
 
   if (
     (code === "PGRST202" || code === "42883") &&
+    (normalizedMessage.includes("get_dashboard_summary") ||
+      normalizedMessage.includes("list_journal_sessions_page"))
+  ) {
+    return "Funções de desempenho ainda não criadas no Supabase. Execute o script supabase/sql/09_performance_and_rls.sql no SQL Editor do Supabase.";
+  }
+
+  if (
+    (code === "PGRST202" || code === "42883") &&
     (normalizedMessage.includes("reorder_tasks_atomic") ||
       normalizedMessage.includes("reorder_subjects_atomic") ||
       normalizedMessage.includes("reorder_subject_groups_atomic") ||

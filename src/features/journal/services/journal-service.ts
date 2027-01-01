@@ -1,10 +1,70 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAllPages } from "@/lib/supabase/pagination";
 import type { Database, StudySession } from "@/types/database";
-import { buildSessionTimestamps } from "../domain/journal-rules";
+import {
+  buildSessionTimestamps,
+  type JournalFilters,
+} from "../domain/journal-rules";
 import type { JournalSessionInput } from "../schemas";
 
 type Client = SupabaseClient<Database>;
+
+export const JOURNAL_PAGE_SIZE = 30;
+
+export interface JournalSessionsPage {
+  items: StudySession[];
+  totalCount: number;
+  totalSeconds: number;
+  nextOffset: number | null;
+}
+
+interface RawJournalPageResponse {
+  items?: unknown;
+  total_count?: unknown;
+  total_seconds?: unknown;
+}
+
+export async function listJournalSessionsPage(
+  supabase: Client,
+  params: {
+    filters: JournalFilters;
+    timeZone: string;
+    limit?: number;
+    offset?: number;
+  },
+): Promise<JournalSessionsPage> {
+  const limit = params.limit ?? JOURNAL_PAGE_SIZE;
+  const offset = params.offset ?? 0;
+
+  const { data, error } = await supabase.rpc("list_journal_sessions_page", {
+    p_timezone: params.timeZone || "UTC",
+    p_subject_id:
+      params.filters.subjectId !== "all" ? params.filters.subjectId : null,
+    p_period: params.filters.period,
+    p_rating: params.filters.rating,
+    p_query: params.filters.query.trim(),
+    p_limit: limit,
+    p_offset: offset,
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  const raw = (data ?? {}) as RawJournalPageResponse;
+  const items = Array.isArray(raw.items) ? (raw.items as StudySession[]) : [];
+  const totalCount = Number(raw.total_count ?? 0);
+  const totalSeconds = Number(raw.total_seconds ?? 0);
+  const nextOffset =
+    offset + items.length < totalCount ? offset + items.length : null;
+
+  return {
+    items,
+    totalCount: Number.isFinite(totalCount) ? totalCount : 0,
+    totalSeconds: Number.isFinite(totalSeconds) ? totalSeconds : 0,
+    nextOffset,
+  };
+}
 
 export async function listStudySessions(
   supabase: Client,

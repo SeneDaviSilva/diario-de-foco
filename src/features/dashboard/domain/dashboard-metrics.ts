@@ -426,3 +426,171 @@ export function buildTaskSummary(
     upcomingTasks: upcomingTasks.slice(0, 6),
   };
 }
+
+export function buildDailyHoursSeriesFromTotals(
+  dailyTotals: ReadonlyArray<{ dateKey: string; seconds: number }>,
+  days: 7 | 14 | 30,
+  today: Date,
+): DailyChartPoint[] {
+  const dailyMap = new Map<string, number>();
+  for (const entry of dailyTotals) {
+    dailyMap.set(entry.dateKey, (dailyMap.get(entry.dateKey) ?? 0) + entry.seconds);
+  }
+
+  const shortFormatter = new Intl.DateTimeFormat("pt-BR", {
+    weekday: "short",
+  });
+  const dayMonthFormatter = new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+  });
+
+  const points: DailyChartPoint[] = [];
+  for (let offset = days - 1; offset >= 0; offset--) {
+    const day = addLocalDays(today, -offset);
+    const dateKey = getLocalDateKey(day);
+    const seconds = dailyMap.get(dateKey) ?? 0;
+    const minutes = Math.round(seconds / 60);
+    const hours = Number((seconds / 3600).toFixed(2));
+    const rawLabel =
+      days === 7
+        ? shortFormatter.format(day).replace(".", "")
+        : dayMonthFormatter.format(day);
+
+    points.push({
+      dateKey,
+      label: rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1),
+      hours,
+      minutes,
+      seconds,
+    });
+  }
+
+  return points;
+}
+
+export function buildSubjectDistributionFromTotals(
+  subjectTotals: ReadonlyArray<{ subjectId: string; seconds: number }>,
+  subjects: readonly Subject[],
+): SubjectDistributionItem[] {
+  const subjectMap = new Map(subjects.map((item) => [item.id, item]));
+  let grandTotal = 0;
+
+  for (const entry of subjectTotals) {
+    if (entry.seconds > 0) {
+      grandTotal += entry.seconds;
+    }
+  }
+
+  if (grandTotal === 0) {
+    return [];
+  }
+
+  return subjectTotals
+    .filter((entry) => entry.seconds > 0)
+    .map((entry) => {
+      const subject = subjectMap.get(entry.subjectId);
+      return {
+        subjectId: entry.subjectId,
+        name: subject?.name ?? "Matéria",
+        color: subject?.color ?? "#475569",
+        seconds: entry.seconds,
+        minutes: Math.round(entry.seconds / 60),
+        percentage: Math.round((entry.seconds / grandTotal) * 100),
+      };
+    })
+    .sort((a, b) => b.seconds - a.seconds);
+}
+
+export function buildWeeklySubjectGoalsFromTotals(
+  weekSubjectTotals: ReadonlyArray<{ subjectId: string; seconds: number }>,
+  subjects: readonly Subject[],
+): WeeklyGoalProgress[] {
+  const weekSecondsBySubject = new Map<string, number>();
+  for (const entry of weekSubjectTotals) {
+    weekSecondsBySubject.set(
+      entry.subjectId,
+      (weekSecondsBySubject.get(entry.subjectId) ?? 0) + entry.seconds,
+    );
+  }
+
+  return subjects
+    .filter((subject) => !subject.archived && subject.weekly_goal_minutes > 0)
+    .map((subject) => {
+      const completedMinutes = Math.floor(
+        (weekSecondsBySubject.get(subject.id) ?? 0) / 60,
+      );
+      const rawPercentage = Math.round(
+        (completedMinutes / subject.weekly_goal_minutes) * 100,
+      );
+      return {
+        subjectId: subject.id,
+        name: subject.name,
+        color: subject.color,
+        goalMinutes: subject.weekly_goal_minutes,
+        completedMinutes,
+        percentage: Math.min(100, rawPercentage),
+        rawPercentage,
+        achieved: completedMinutes >= subject.weekly_goal_minutes,
+      };
+    })
+    .sort((a, b) => b.rawPercentage - a.rawPercentage);
+}
+
+export function buildAnnualHeatmapFromTotals(
+  dailyTotals: ReadonlyArray<{ dateKey: string; seconds: number }>,
+  today: Date,
+): AnnualHeatmapData {
+  const dailyMap = new Map<string, number>();
+  for (const entry of dailyTotals) {
+    dailyMap.set(entry.dateKey, (dailyMap.get(entry.dateKey) ?? 0) + entry.seconds);
+  }
+
+  const todayKey = getLocalDateKey(today);
+  const currentWeekMonday = getStartOfWeekMonday(today);
+  const startMonday = addLocalDays(currentWeekMonday, -52 * 7);
+
+  const monthFormatter = new Intl.DateTimeFormat("pt-BR", { month: "short" });
+  const weeks: HeatmapDay[][] = [];
+  const months: HeatmapMonthLabel[] = [];
+  let lastMonthKey = "";
+  let totalActiveDays = 0;
+
+  for (let weekIndex = 0; weekIndex <= 52; weekIndex++) {
+    const column: HeatmapDay[] = [];
+    const weekStartDate = addLocalDays(startMonday, weekIndex * 7);
+    const monthKey = `${weekStartDate.getFullYear()}-${weekStartDate.getMonth()}`;
+    if (monthKey !== lastMonthKey) {
+      const label = monthFormatter.format(weekStartDate).replace(".", "");
+      months.push({
+        label: label.charAt(0).toUpperCase() + label.slice(1),
+        weekIndex,
+      });
+      lastMonthKey = monthKey;
+    }
+
+    for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
+      const date = addLocalDays(weekStartDate, dayOffset);
+      const dateKey = getLocalDateKey(date);
+      const isFuture = dateKey > todayKey;
+      const minutes = isFuture
+        ? 0
+        : Math.floor((dailyMap.get(dateKey) ?? 0) / 60);
+
+      if (!isFuture && minutes > 0) {
+        totalActiveDays += 1;
+      }
+
+      column.push({
+        dateKey,
+        minutes,
+        level: isFuture ? 0 : getHeatmapLevel(minutes),
+        isFuture,
+      });
+    }
+
+    weeks.push(column);
+  }
+
+  return { weeks, months, totalActiveDays };
+}

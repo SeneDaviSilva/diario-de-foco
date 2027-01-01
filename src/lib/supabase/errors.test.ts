@@ -40,6 +40,28 @@ describe("formatSupabaseError", () => {
     ).toMatch(/sessão ou chave/i);
   });
 
+  it("explains missing performance RPCs with 09_performance_and_rls.sql", () => {
+    expect(
+      formatSupabaseError(
+        {
+          code: "PGRST202",
+          message: "Could not find the function public.get_dashboard_summary",
+        },
+        "Erro",
+      ),
+    ).toMatch(/09_performance_and_rls\.sql/i);
+
+    expect(
+      formatSupabaseError(
+        {
+          code: "42883",
+          message: "function public.list_journal_sessions_page does not exist",
+        },
+        "Erro",
+      ),
+    ).toMatch(/09_performance_and_rls\.sql/i);
+  });
+
   it("explains missing atomic operation RPCs with 08_atomic_operations_rpc.sql", () => {
     expect(
       formatSupabaseError(

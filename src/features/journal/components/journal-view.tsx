@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   BookOpen,
   Download,
+  Loader2,
   NotebookPen,
   Play,
   Plus,
@@ -21,7 +22,6 @@ import { buildObsidianDayNote } from "@/features/settings/domain/obsidian-export
 import { formatDuration } from "@/lib/utils";
 import type { StudySession } from "@/types/database";
 import {
-  filterSessions,
   groupSessionsByLocalDay,
   type JournalFilters,
 } from "../domain/journal-rules";
@@ -38,8 +38,36 @@ const DEFAULT_FILTERS: JournalFilters = {
 };
 
 export function JournalView() {
+  const [filters, setFilters] = React.useState<JournalFilters>(DEFAULT_FILTERS);
+  const [debouncedQuery, setDebouncedQuery] = React.useState("");
+  const [dialogOpen, setDialogOpen] = React.useState(false);
+  const [editingSession, setEditingSession] =
+    React.useState<StudySession | null>(null);
+
+  React.useEffect(() => {
+    const timerId = window.setTimeout(() => {
+      setDebouncedQuery(filters.query);
+    }, 250);
+    return () => window.clearTimeout(timerId);
+  }, [filters.query]);
+
+  const queryFilters = React.useMemo<JournalFilters>(
+    () => ({
+      subjectId: filters.subjectId,
+      period: filters.period,
+      rating: filters.rating,
+      query: debouncedQuery,
+    }),
+    [filters.subjectId, filters.period, filters.rating, debouncedQuery],
+  );
+
   const {
     sessions,
+    totalCount,
+    totalSeconds,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
     subjects,
     activeSubjects,
     tasks,
@@ -51,34 +79,18 @@ export function JournalView() {
     createManual,
     update,
     deleteSession,
-  } = useJournal();
-
-  const [filters, setFilters] = React.useState<JournalFilters>(DEFAULT_FILTERS);
-  const [dialogOpen, setDialogOpen] = React.useState(false);
-  const [editingSession, setEditingSession] =
-    React.useState<StudySession | null>(null);
-
-  const filteredSessions = React.useMemo(
-    () =>
-      sessions.length === 0
-        ? []
-        : filterSessions(sessions, filters, subjectMap, taskMap),
-    [sessions, filters, subjectMap, taskMap],
-  );
+  } = useJournal(queryFilters);
 
   const dayGroups = React.useMemo(
-    () =>
-      filteredSessions.length === 0
-        ? []
-        : groupSessionsByLocalDay(filteredSessions),
-    [filteredSessions],
+    () => (sessions.length === 0 ? [] : groupSessionsByLocalDay(sessions)),
+    [sessions],
   );
 
-  const totalFilteredSeconds = React.useMemo(
-    () =>
-      filteredSessions.reduce((sum, item) => sum + item.duration_seconds, 0),
-    [filteredSessions],
-  );
+  const hasActiveFilters =
+    filters.subjectId !== "all" ||
+    filters.period !== "all" ||
+    filters.rating !== "all" ||
+    filters.query.trim().length > 0;
 
   const canCreateManual = activeSubjects.length > 0;
 
@@ -101,6 +113,11 @@ export function JournalView() {
   const openEdit = (session: StudySession) => {
     setEditingSession(session);
     setDialogOpen(true);
+  };
+
+  const resetFilters = () => {
+    setFilters(DEFAULT_FILTERS);
+    setDebouncedQuery("");
   };
 
   return (
@@ -150,7 +167,7 @@ export function JournalView() {
             </Button>
           </CardContent>
         </Card>
-      ) : !canCreateManual && sessions.length === 0 ? (
+      ) : !canCreateManual && totalCount === 0 && !hasActiveFilters ? (
         <EmptyState
           icon={BookOpen}
           title="Crie uma matéria para começar seu diário"
@@ -166,14 +183,14 @@ export function JournalView() {
           <JournalFiltersBar
             filters={filters}
             subjects={subjects}
-            totalCount={filteredSessions.length}
-            totalSeconds={totalFilteredSeconds}
+            totalCount={totalCount}
+            totalSeconds={totalSeconds}
             onChange={setFilters}
-            onReset={() => setFilters(DEFAULT_FILTERS)}
+            onReset={resetFilters}
           />
 
           {dayGroups.length === 0 ? (
-            sessions.length === 0 ? (
+            !hasActiveFilters ? (
               <EmptyState
                 icon={NotebookPen}
                 title="Nenhuma sessão registrada ainda"
@@ -207,7 +224,7 @@ export function JournalView() {
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => setFilters(DEFAULT_FILTERS)}
+                    onClick={resetFilters}
                   >
                     Limpar filtros
                   </Button>
@@ -281,6 +298,29 @@ export function JournalView() {
                   </div>
                 </section>
               ))}
+
+              {hasNextPage ? (
+                <div className="flex flex-col items-center gap-2 pt-2">
+                  <p className="font-timer text-xs text-muted-foreground">
+                    Exibindo {sessions.length} de {totalCount} sessões
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isFetchingNextPage}
+                    onClick={() => void fetchNextPage()}
+                  >
+                    {isFetchingNextPage ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                        Carregando...
+                      </>
+                    ) : (
+                      "Carregar mais sessões"
+                    )}
+                  </Button>
+                </div>
+              ) : null}
             </div>
           )}
         </>

@@ -18,25 +18,25 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { cn, formatDuration } from "@/lib/utils";
-import type { StudySession } from "@/types/database";
-import { buildDailyHoursSeries } from "../domain/dashboard-metrics";
+import { buildDailyHoursSeriesFromTotals } from "../domain/dashboard-metrics";
+import type { DailySecondsEntry } from "../services/dashboard-service";
 
 interface DailyHoursChartProps {
-  sessions: StudySession[];
+  dailyTotals: DailySecondsEntry[];
   referenceDate: Date;
 }
 
 const RANGE_OPTIONS: readonly (7 | 14 | 30)[] = [7, 14, 30] as const;
 
 export function DailyHoursChart({
-  sessions,
+  dailyTotals,
   referenceDate,
 }: DailyHoursChartProps) {
   const [range, setRange] = React.useState<7 | 14 | 30>(7);
 
   const data = React.useMemo(
-    () => buildDailyHoursSeries(sessions, range, referenceDate),
-    [sessions, range, referenceDate],
+    () => buildDailyHoursSeriesFromTotals(dailyTotals, range, referenceDate),
+    [dailyTotals, range, referenceDate],
   );
 
   const totalMinutes = React.useMemo(

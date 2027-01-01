@@ -1,8 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
+import { getBrowserTimeZone } from "@/features/dashboard/services/dashboard-service";
 import { sortSubjects } from "@/features/subjects/domain/subject-helpers";
 import { listSubjects } from "@/features/subjects/services/subjects-service";
 import { listTasks } from "@/features/tasks/services/tasks-service";
@@ -11,30 +18,62 @@ import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { formatSupabaseError } from "@/lib/supabase/errors";
 import type { StudySession, Task } from "@/types/database";
+import type { JournalFilters } from "../domain/journal-rules";
 import type { JournalSessionInput } from "../schemas";
 import {
   createManualSession,
-  listStudySessions,
+  JOURNAL_PAGE_SIZE,
+  listJournalSessionsPage,
   restoreStudySession,
   softDeleteStudySession,
   updateStudySession,
+  type JournalSessionsPage,
 } from "../services/journal-service";
 
 const EMPTY_TASKS: Task[] = [];
+const DEFAULT_FILTERS: JournalFilters = {
+  subjectId: "all",
+  period: "all",
+  rating: "all",
+  query: "",
+};
 
-function sortSessionsDesc(sessions: readonly StudySession[]): StudySession[] {
-  return [...sessions].sort((a, b) =>
-    b.started_at.localeCompare(a.started_at),
-  );
+function subscribeNoop(): () => void {
+  return () => {};
 }
 
-export function useJournal() {
+export function useJournal(filters: JournalFilters = DEFAULT_FILTERS) {
   const configured = isSupabaseConfigured();
   const queryClient = useQueryClient();
+  const timeZone = React.useSyncExternalStore(
+    subscribeNoop,
+    getBrowserTimeZone,
+    () => "UTC",
+  );
 
-  const sessionsQuery = useQuery({
-    queryKey: queryKeys.studySessions.all,
-    queryFn: () => listStudySessions(createClient()),
+  const normalizedFilters = React.useMemo<JournalFilters>(
+    () => ({
+      subjectId: filters.subjectId,
+      period: filters.period,
+      rating: filters.rating,
+      query: filters.query.trim(),
+    }),
+    [filters.subjectId, filters.period, filters.rating, filters.query],
+  );
+
+  const listQueryKey = queryKeys.journal.list(normalizedFilters, timeZone);
+
+  const sessionsQuery = useInfiniteQuery({
+    queryKey: listQueryKey,
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      listJournalSessionsPage(createClient(), {
+        filters: normalizedFilters,
+        timeZone,
+        limit: JOURNAL_PAGE_SIZE,
+        offset: pageParam,
+      }),
+    getNextPageParam: (lastPage) => lastPage.nextOffset,
     enabled: configured,
   });
 
@@ -50,10 +89,24 @@ export function useJournal() {
     enabled: configured,
   });
 
-  const sessions = React.useMemo(
-    () => sortSessionsDesc(sessionsQuery.data ?? []),
-    [sessionsQuery.data],
-  );
+  const sessions = React.useMemo(() => {
+    const pages = sessionsQuery.data?.pages ?? [];
+    const seen = new Set<string>();
+    const items: StudySession[] = [];
+    for (const page of pages) {
+      for (const item of page.items) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          items.push(item);
+        }
+      }
+    }
+    return items;
+  }, [sessionsQuery.data]);
+
+  const totalCount = sessionsQuery.data?.pages[0]?.totalCount ?? 0;
+  const totalSeconds = sessionsQuery.data?.pages[0]?.totalSeconds ?? 0;
+
   const subjects = React.useMemo(
     () => sortSubjects(subjectsQuery.data ?? []),
     [subjectsQuery.data],
@@ -76,6 +129,14 @@ export function useJournal() {
         )
       : null;
 
+  const invalidateSessionCaches = React.useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.journal.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.studySessions.all }),
+    ]);
+  }, [queryClient]);
+
   const refetch = React.useCallback(async () => {
     if (!configured) {
       return;
@@ -86,6 +147,12 @@ export function useJournal() {
       tasksQuery.refetch(),
     ]);
   }, [configured, sessionsQuery, subjectsQuery, tasksQuery]);
+
+  const fetchNextPage = React.useCallback(async () => {
+    if (sessionsQuery.hasNextPage && !sessionsQuery.isFetchingNextPage) {
+      await sessionsQuery.fetchNextPage();
+    }
+  }, [sessionsQuery]);
 
   const createManualMutation = useMutation({
     mutationFn: async (input: JournalSessionInput) => {
@@ -102,11 +169,8 @@ export function useJournal() {
 
       return createManualSession(supabase, user.id, input);
     },
-    onSuccess: (created) => {
-      queryClient.setQueryData<StudySession[]>(
-        queryKeys.studySessions.all,
-        (prev = []) => sortSessionsDesc([created, ...prev]),
-      );
+    onSuccess: async () => {
+      await invalidateSessionCaches();
       toast.success("Sessão registrada no diário!");
     },
   });
@@ -119,14 +183,8 @@ export function useJournal() {
       sessionId: string;
       input: JournalSessionInput;
     }) => updateStudySession(createClient(), sessionId, input),
-    onSuccess: (updated) => {
-      queryClient.setQueryData<StudySession[]>(
-        queryKeys.studySessions.all,
-        (prev = []) =>
-          sortSessionsDesc(
-            prev.map((item) => (item.id === updated.id ? updated : item)),
-          ),
-      );
+    onSuccess: async () => {
+      await invalidateSessionCaches();
       toast.success("Sessão atualizada.");
     },
   });
@@ -134,16 +192,8 @@ export function useJournal() {
   const restoreMutation = useMutation({
     mutationFn: (sessionId: string) =>
       restoreStudySession(createClient(), sessionId),
-    onSuccess: (restored) => {
-      queryClient.setQueryData<StudySession[]>(
-        queryKeys.studySessions.all,
-        (prev = []) =>
-          sortSessionsDesc(
-            prev.some((item) => item.id === restored.id)
-              ? prev
-              : [restored, ...prev],
-          ),
-      );
+    onSuccess: async () => {
+      await invalidateSessionCaches();
       toast.success("Sessão restaurada.");
     },
     onError: (err) => {
@@ -158,19 +208,34 @@ export function useJournal() {
     mutationFn: (session: StudySession) =>
       softDeleteStudySession(createClient(), session.id),
     onMutate: async (session) => {
-      await queryClient.cancelQueries({
-        queryKey: queryKeys.studySessions.all,
-      });
+      await queryClient.cancelQueries({ queryKey: queryKeys.journal.all });
       const previous =
-        queryClient.getQueryData<StudySession[]>(queryKeys.studySessions.all) ??
-        [];
-      queryClient.setQueryData<StudySession[]>(
-        queryKeys.studySessions.all,
-        (prev = []) => prev.filter((item) => item.id !== session.id),
-      );
+        queryClient.getQueryData<InfiniteData<JournalSessionsPage, number>>(
+          listQueryKey,
+        );
+
+      if (previous) {
+        queryClient.setQueryData<InfiniteData<JournalSessionsPage, number>>(
+          listQueryKey,
+          {
+            ...previous,
+            pages: previous.pages.map((page) => ({
+              ...page,
+              items: page.items.filter((item) => item.id !== session.id),
+              totalCount: Math.max(0, page.totalCount - 1),
+              totalSeconds: Math.max(
+                0,
+                page.totalSeconds - session.duration_seconds,
+              ),
+            })),
+          },
+        );
+      }
+
       return { previous };
     },
-    onSuccess: (_data, session) => {
+    onSuccess: async (_data, session) => {
+      await invalidateSessionCaches();
       toast.success("Sessão excluída do diário.", {
         action: {
           label: "Desfazer",
@@ -183,8 +248,8 @@ export function useJournal() {
     onError: (err, _session, context) => {
       console.error("[journal]", err);
       if (context?.previous) {
-        queryClient.setQueryData<StudySession[]>(
-          queryKeys.studySessions.all,
+        queryClient.setQueryData<InfiniteData<JournalSessionsPage, number>>(
+          listQueryKey,
           context.previous,
         );
       }
@@ -229,6 +294,12 @@ export function useJournal() {
 
   return {
     sessions,
+    totalCount,
+    totalSeconds,
+    hasNextPage: Boolean(sessionsQuery.hasNextPage),
+    isFetchingNextPage: sessionsQuery.isFetchingNextPage,
+    isFetching: sessionsQuery.isFetching,
+    fetchNextPage,
     subjects,
     activeSubjects,
     tasks,

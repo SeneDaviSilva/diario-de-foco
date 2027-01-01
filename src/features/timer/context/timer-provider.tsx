@@ -134,6 +134,12 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
           void queryClient.invalidateQueries({
             queryKey: queryKeys.studySessions.all,
           });
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.dashboard.all,
+          });
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.journal.all,
+          });
           toast.success("Sessão de foco salva no seu diário!");
           if (openReflectionDialog) {
             setPendingReflection({
@@ -192,6 +198,12 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
       if (flushedCount > 0) {
         void queryClient.invalidateQueries({
           queryKey: queryKeys.studySessions.all,
+        });
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.dashboard.all,
+        });
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.journal.all,
         });
         toast.success(
           flushedCount === 1
@@ -506,6 +518,12 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
       setPendingReflection(null);
       void queryClient.invalidateQueries({
         queryKey: queryKeys.studySessions.all,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.dashboard.all,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.journal.all,
       });
       toast.success("Anotações salvas no diário!");
     },

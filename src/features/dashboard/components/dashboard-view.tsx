@@ -23,9 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatDuration } from "@/lib/utils";
 import {
   buildTaskSummary,
-  buildWeeklySubjectGoals,
-  calculatePeriodTotals,
-  calculateStreak,
+  buildWeeklySubjectGoalsFromTotals,
 } from "../domain/dashboard-metrics";
 import { useDashboard } from "../hooks/use-dashboard";
 import { AnnualHeatmap } from "./annual-heatmap";
@@ -37,7 +35,7 @@ import { SubjectDistributionChart } from "./subject-distribution-chart";
 
 export function DashboardView() {
   const {
-    sessions,
+    summary,
     subjects,
     tasks,
     dailyGoalMinutes,
@@ -53,17 +51,20 @@ export function DashboardView() {
   );
 
   const metrics = React.useMemo(() => {
-    if (!referenceDate) {
+    if (!referenceDate || !summary) {
       return null;
     }
 
     return {
-      totals: calculatePeriodTotals(sessions, referenceDate),
-      streak: calculateStreak(sessions, referenceDate),
-      weeklyGoals: buildWeeklySubjectGoals(sessions, subjects, referenceDate),
+      totals: summary.totals,
+      streak: summary.streak,
+      weeklyGoals: buildWeeklySubjectGoalsFromTotals(
+        summary.subjectTotals.week,
+        subjects,
+      ),
       taskSummary: buildTaskSummary(tasks, referenceDate),
     };
-  }, [sessions, subjects, tasks, referenceDate]);
+  }, [summary, subjects, tasks, referenceDate]);
 
   return (
     <div className="space-y-8">
@@ -105,12 +106,12 @@ export function DashboardView() {
             </Button>
           </CardContent>
         </Card>
-      ) : metrics && referenceDate ? (
+      ) : metrics && referenceDate && summary ? (
         <>
           <StudyNowHero
             subjects={subjects}
             tasks={tasks}
-            latestSession={sessions[0] ?? null}
+            latestSubjectId={summary.latestSubjectId}
           />
 
           {/* KPIs */}
@@ -205,11 +206,13 @@ export function DashboardView() {
 
           {/* Gráficos */}
           <div className="grid gap-4 lg:grid-cols-2">
-            <DailyHoursChart sessions={sessions} referenceDate={referenceDate} />
-            <SubjectDistributionChart
-              sessions={sessions}
-              subjects={subjects}
+            <DailyHoursChart
+              dailyTotals={summary.dailyTotals}
               referenceDate={referenceDate}
+            />
+            <SubjectDistributionChart
+              subjectTotals={summary.subjectTotals}
+              subjects={subjects}
             />
           </div>
 
@@ -228,7 +231,10 @@ export function DashboardView() {
           </div>
 
           {/* Heatmap anual */}
-          <AnnualHeatmap sessions={sessions} referenceDate={referenceDate} />
+          <AnnualHeatmap
+            dailyTotals={summary.dailyTotals}
+            referenceDate={referenceDate}
+          />
         </>
       ) : null}
     </div>

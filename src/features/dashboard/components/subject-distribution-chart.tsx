@@ -10,13 +10,17 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { cn, formatDuration } from "@/lib/utils";
-import type { StudySession, Subject } from "@/types/database";
-import { buildSubjectDistribution } from "../domain/dashboard-metrics";
+import type { Subject } from "@/types/database";
+import { buildSubjectDistributionFromTotals } from "../domain/dashboard-metrics";
+import type { SubjectSecondsEntry } from "../services/dashboard-service";
 
 interface SubjectDistributionChartProps {
-  sessions: StudySession[];
+  subjectTotals: {
+    week: SubjectSecondsEntry[];
+    month: SubjectSecondsEntry[];
+    all: SubjectSecondsEntry[];
+  };
   subjects: Subject[];
-  referenceDate: Date;
 }
 
 const PERIOD_OPTIONS = [
@@ -26,15 +30,14 @@ const PERIOD_OPTIONS = [
 ] as const;
 
 export function SubjectDistributionChart({
-  sessions,
+  subjectTotals,
   subjects,
-  referenceDate,
 }: SubjectDistributionChartProps) {
   const [period, setPeriod] = React.useState<"week" | "month" | "all">("week");
 
   const items = React.useMemo(
-    () => buildSubjectDistribution(sessions, subjects, period, referenceDate),
-    [sessions, subjects, period, referenceDate],
+    () => buildSubjectDistributionFromTotals(subjectTotals[period], subjects),
+    [subjectTotals, period, subjects],
   );
 
   return (

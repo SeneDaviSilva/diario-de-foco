@@ -8,18 +8,18 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useOptionalTimer } from "@/features/timer/context/timer-provider";
 import { getPhaseLabel } from "@/features/timer/domain/timer-engine";
 import { formatTimerClock } from "@/lib/utils";
-import type { StudySession, Subject, Task } from "@/types/database";
+import type { Subject, Task } from "@/types/database";
 
 interface StudyNowHeroProps {
   subjects: Subject[];
   tasks: Task[];
-  latestSession: StudySession | null;
+  latestSubjectId: string | null;
 }
 
 export function StudyNowHero({
   subjects,
   tasks,
-  latestSession,
+  latestSubjectId,
 }: StudyNowHeroProps) {
   const timer = useOptionalTimer();
   const subjectMap = new Map(subjects.map((item) => [item.id, item]));
@@ -78,8 +78,8 @@ export function StudyNowHero({
   const inProgressTask = tasks.find((task) => task.status === "in_progress");
   const suggestedSubject = inProgressTask
     ? subjectMap.get(inProgressTask.subject_id)
-    : latestSession
-      ? subjectMap.get(latestSession.subject_id)
+    : latestSubjectId
+      ? subjectMap.get(latestSubjectId)
       : subjects.find((s) => !s.archived);
 
   const focusHref = inProgressTask
