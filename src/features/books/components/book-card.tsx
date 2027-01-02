@@ -20,6 +20,7 @@ import {
   hasBookReflection,
   parseTakeawaysList,
 } from "../domain/book-helpers";
+import { BookCoverThumb } from "./book-cover-thumb";
 
 interface BookCardProps {
   book: Book;
@@ -93,46 +94,59 @@ export function BookCard({
             ) : null}
           </div>
 
-          {/* Título, autor e estrelas */}
-          <div className="space-y-1">
-            <h3 className="line-clamp-2 font-heading text-base font-semibold leading-snug text-foreground">
-              {book.title}
-            </h3>
-            {book.author ? (
-              <p className="truncate text-xs text-muted-foreground">
-                {book.author}
-              </p>
+          {/* Capa (opcional), título, autor e estrelas */}
+          <div className="flex items-start gap-3">
+            {book.cover_url ? (
+              <BookCoverThumb
+                src={book.cover_url}
+                title={book.title}
+                fallbackColor={spineColor}
+                size="md"
+                showFallback={false}
+              />
             ) : null}
 
-            {book.rating !== null || (book.status === "completed" && finishedLabel) ? (
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                {book.rating !== null ? (
-                  <div
-                    className="flex items-center gap-0.5"
-                    aria-label={`Avaliação ${book.rating} de 5 estrelas`}
-                  >
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <Star
-                        key={star}
-                        className={cn(
-                          "size-3.5",
-                          star <= (book.rating ?? 0)
-                            ? "fill-amber-400 text-amber-500"
-                            : "text-border",
-                        )}
-                        aria-hidden="true"
-                      />
-                    ))}
-                  </div>
-                ) : null}
+            <div className="min-w-0 flex-1 space-y-1">
+              <h3 className="line-clamp-2 font-heading text-base font-semibold leading-snug text-foreground">
+                {book.title}
+              </h3>
+              {book.author ? (
+                <p className="truncate text-xs text-muted-foreground">
+                  {book.author}
+                </p>
+              ) : null}
 
-                {book.status === "completed" && finishedLabel ? (
-                  <span className="font-timer text-[11px] text-muted-foreground">
-                    Concluído em {finishedLabel}
-                  </span>
-                ) : null}
-              </div>
-            ) : null}
+              {book.rating !== null ||
+              (book.status === "completed" && finishedLabel) ? (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {book.rating !== null ? (
+                    <div
+                      className="flex items-center gap-0.5"
+                      aria-label={`Avaliação ${book.rating} de 5 estrelas`}
+                    >
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <Star
+                          key={star}
+                          className={cn(
+                            "size-3.5",
+                            star <= (book.rating ?? 0)
+                              ? "fill-amber-400 text-amber-500"
+                              : "text-border",
+                          )}
+                          aria-hidden="true"
+                        />
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {book.status === "completed" && finishedLabel ? (
+                    <span className="font-timer text-[11px] text-muted-foreground">
+                      Concluído em {finishedLabel}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           </div>
 
           {/* Barra de progresso */}

@@ -22,6 +22,10 @@ function makeBook(overrides: Partial<Book>): Book {
     author: overrides.author ?? null,
     status: overrides.status ?? "to_read",
     cover_color: overrides.cover_color ?? "#E5533D",
+    cover_url: overrides.cover_url ?? null,
+    google_volume_id: overrides.google_volume_id ?? null,
+    external_url: overrides.external_url ?? null,
+    last_synced_at: overrides.last_synced_at ?? null,
     total_pages: overrides.total_pages ?? null,
     current_page: overrides.current_page ?? 0,
     rating: overrides.rating ?? null,
@@ -236,6 +240,8 @@ describe("book-helpers", () => {
         status: "completed",
         rating: 5,
         total_pages: 425,
+        cover_url: "https://books.google.com/books/content?id=clean&zoom=1",
+        external_url: "https://books.google.com/books?id=clean",
         started_at: "2026-11-01",
         finished_at: "2026-12-10",
         summary: "Aprendi a escrever funções curtas e nomes claros.",
@@ -250,6 +256,15 @@ describe("book-helpers", () => {
     expect(md).toContain('materia: "[[_Java_MOC]]"');
     expect(md).toContain("nota: 5");
     expect(md).toContain("paginas: 425");
+    expect(md).toContain(
+      'capa: "https://books.google.com/books/content?id=clean&zoom=1"',
+    );
+    expect(md).toContain(
+      'google_books_url: "https://books.google.com/books?id=clean"',
+    );
+    expect(md).toContain(
+      "[Abrir no Google Livros](https://books.google.com/books?id=clean)",
+    );
     expect(md).toContain("## O que eu entendi");
     expect(md).toContain("- Nomes revelam intenção");
     expect(md).toContain(
@@ -270,6 +285,9 @@ describe("bookFormSchema", () => {
         subjectId: "",
         status: "reading",
         coverColor: "#E5533D",
+        coverUrl: "https://books.google.com/books/content?id=123",
+        googleVolumeId: "vol-123",
+        externalUrl: "https://books.google.com/books?id=123",
         totalPages: "",
         currentPage: "",
         rating: null,
@@ -288,10 +306,34 @@ describe("bookFormSchema", () => {
         subjectId: "",
         status: "reading",
         coverColor: "red",
+        coverUrl: "http://insecure.example/cover.jpg",
+        googleVolumeId: "",
+        externalUrl: "javascript:alert(1)",
         totalPages: "abc",
         currentPage: "-5",
         rating: 6,
         startedAt: "01/01/2027",
+        finishedAt: "",
+        summary: "",
+        keyTakeaways: "",
+        favoriteQuotes: "",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      bookFormSchema.safeParse({
+        title: "Entendendo Algoritmos",
+        author: "",
+        subjectId: "",
+        status: "reading",
+        coverColor: "#E5533D",
+        coverUrl: "javascript:alert(1)",
+        googleVolumeId: "",
+        externalUrl: "",
+        totalPages: "",
+        currentPage: "",
+        rating: null,
+        startedAt: "",
         finishedAt: "",
         summary: "",
         keyTakeaways: "",

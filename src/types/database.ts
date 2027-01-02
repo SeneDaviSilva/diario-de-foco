@@ -38,9 +38,38 @@ type NarrowTable<
   >;
 };
 
+type BookGoogleMetadataColumns = {
+  cover_url: string | null;
+  google_volume_id: string | null;
+  external_url: string | null;
+  last_synced_at: string | null;
+};
+
+type BooksTableWithGoogleMetadata = Omit<
+  GeneratedTables["books"],
+  "Row" | "Insert" | "Update"
+> & {
+  Row: Omit<GeneratedTables["books"]["Row"], keyof BookGoogleMetadataColumns> &
+    BookGoogleMetadataColumns;
+  Insert: Omit<
+    GeneratedTables["books"]["Insert"],
+    keyof BookGoogleMetadataColumns
+  > &
+    Partial<BookGoogleMetadataColumns>;
+  Update: Omit<
+    GeneratedTables["books"]["Update"],
+    keyof BookGoogleMetadataColumns
+  > &
+    Partial<BookGoogleMetadataColumns>;
+};
+
 export interface Database extends Omit<GeneratedDatabase, "public"> {
   public: Omit<GeneratedPublicSchema, "Tables" | "Functions"> & {
-    Tables: Omit<GeneratedTables, "tasks" | "study_sessions" | "user_settings"> & {
+    Tables: Omit<
+      GeneratedTables,
+      "books" | "tasks" | "study_sessions" | "user_settings"
+    > & {
+      books: BooksTableWithGoogleMetadata;
       tasks: NarrowTable<
         GeneratedTables["tasks"],
         {

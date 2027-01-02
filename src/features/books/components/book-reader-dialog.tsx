@@ -2,6 +2,7 @@
 
 import {
   CalendarDays,
+  ExternalLink,
   FileDown,
   NotebookPen,
   Pencil,
@@ -31,6 +32,7 @@ import {
   parseTakeawaysList,
   toSafeBookFileName,
 } from "../domain/book-helpers";
+import { BookCoverThumb } from "./book-cover-thumb";
 
 interface BookReaderDialogProps {
   book: Book | null;
@@ -129,34 +131,62 @@ export function BookReaderDialog({
               ) : null}
             </div>
 
-            <DialogTitle className="text-2xl leading-tight">
-              {book.title}
-            </DialogTitle>
-            <DialogDescription>
-              {book.author ? `por ${book.author}` : "Sem autor informado"}
-            </DialogDescription>
+            <div className="flex items-start gap-4">
+              {book.cover_url ? (
+                <BookCoverThumb
+                  src={book.cover_url}
+                  title={book.title}
+                  fallbackColor={spineColor}
+                  size="lg"
+                  showFallback={false}
+                />
+              ) : null}
 
-            {startedLabel || finishedLabel || progress ? (
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                {startedLabel ? (
-                  <span className="inline-flex items-center gap-1 font-timer">
-                    <CalendarDays className="size-3.5" aria-hidden="true" />
-                    Início: {startedLabel}
-                  </span>
+              <div className="min-w-0 flex-1 space-y-1">
+                <DialogTitle className="text-2xl leading-tight">
+                  {book.title}
+                </DialogTitle>
+                <DialogDescription>
+                  {book.author ? `por ${book.author}` : "Sem autor informado"}
+                </DialogDescription>
+
+                {startedLabel || finishedLabel || progress ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    {startedLabel ? (
+                      <span className="inline-flex items-center gap-1 font-timer">
+                        <CalendarDays className="size-3.5" aria-hidden="true" />
+                        Início: {startedLabel}
+                      </span>
+                    ) : null}
+                    {finishedLabel ? (
+                      <span className="inline-flex items-center gap-1 font-timer">
+                        <CalendarDays className="size-3.5" aria-hidden="true" />
+                        Concluído: {finishedLabel}
+                      </span>
+                    ) : null}
+                    {progress ? (
+                      <span className="font-timer">
+                        {progress.currentPage}/{progress.totalPages} págs ({progress.percentage}%)
+                      </span>
+                    ) : null}
+                  </div>
                 ) : null}
-                {finishedLabel ? (
-                  <span className="inline-flex items-center gap-1 font-timer">
-                    <CalendarDays className="size-3.5" aria-hidden="true" />
-                    Concluído: {finishedLabel}
-                  </span>
-                ) : null}
-                {progress ? (
-                  <span className="font-timer">
-                    {progress.currentPage}/{progress.totalPages} págs ({progress.percentage}%)
-                  </span>
+
+                {book.external_url ? (
+                  <div className="pt-2">
+                    <a
+                      href={book.external_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-focus-strong hover:underline"
+                    >
+                      Abrir no Google Livros
+                      <ExternalLink className="size-3.5" aria-hidden="true" />
+                    </a>
+                  </div>
                 ) : null}
               </div>
-            ) : null}
+            </div>
           </DialogHeader>
 
           {!hasBookReflection(book) ? (

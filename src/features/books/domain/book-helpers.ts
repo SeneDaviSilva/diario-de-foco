@@ -255,6 +255,10 @@ export function buildBookObsidianMarkdown(
     ...(book.total_pages && book.total_pages > 0
       ? [`paginas: ${book.total_pages}`]
       : []),
+    ...(book.cover_url ? [`capa: ${escapeYamlString(book.cover_url)}`] : []),
+    ...(book.external_url
+      ? [`google_books_url: ${escapeYamlString(book.external_url)}`]
+      : []),
     ...(book.started_at ? [`iniciado_em: ${book.started_at}`] : []),
     ...(book.finished_at ? [`concluido_em: ${book.finished_at}`] : []),
     `diario_de_foco_id: ${escapeYamlString(book.id)}`,
@@ -278,6 +282,9 @@ export function buildBookObsidianMarkdown(
     "",
     "> [!info] Ficha de leitura",
     `> ${metaParts.join(" · ")}`,
+    ...(book.external_url
+      ? [`> [Abrir no Google Livros](${book.external_url})`]
+      : []),
     "",
     "Voltar para [[Home_Estudos|Painel de Estudos]].",
   ];

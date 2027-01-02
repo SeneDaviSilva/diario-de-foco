@@ -2,7 +2,14 @@
 
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Check, Loader2, NotebookPen, Star } from "lucide-react";
+import {
+  Check,
+  ExternalLink,
+  Loader2,
+  NotebookPen,
+  Star,
+  X,
+} from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,7 +33,10 @@ import {
   BOOK_STATUS_META,
   BOOK_STATUS_ORDER,
 } from "../constants";
+import type { GoogleBooksVolumeResult } from "../domain/google-books";
 import { bookFormSchema, type BookFormInput } from "../schemas";
+import { BookCoverThumb } from "./book-cover-thumb";
+import { GoogleBooksSearchBox } from "./google-books-search-box";
 
 interface BookFormDialogProps {
   open: boolean;
@@ -61,6 +71,9 @@ function BookFormInner({ book, subjects, onCancel, onSubmit }: InnerFormProps) {
       subjectId: book?.subject_id ?? "",
       status: book?.status ?? "reading",
       coverColor: book?.cover_color ?? BOOK_COVER_COLORS[0].hex,
+      coverUrl: book?.cover_url ?? "",
+      googleVolumeId: book?.google_volume_id ?? "",
+      externalUrl: book?.external_url ?? "",
       totalPages:
         book?.total_pages !== null && book?.total_pages !== undefined
           ? String(book.total_pages)
@@ -78,7 +91,23 @@ function BookFormInner({ book, subjects, onCancel, onSubmit }: InnerFormProps) {
 
   const selectedStatus = useWatch({ control, name: "status" });
   const selectedColor = useWatch({ control, name: "coverColor" });
+  const selectedCoverUrl = useWatch({ control, name: "coverUrl" });
+  const selectedExternalUrl = useWatch({ control, name: "externalUrl" });
+  const selectedTitle = useWatch({ control, name: "title" });
   const selectedRating = useWatch({ control, name: "rating" });
+
+  const handleSelectGoogleBook = (volume: GoogleBooksVolumeResult) => {
+    setValue("title", volume.title, { shouldValidate: true });
+    setValue("author", volume.author, { shouldValidate: true });
+    if (volume.totalPages !== null) {
+      setValue("totalPages", String(volume.totalPages), {
+        shouldValidate: true,
+      });
+    }
+    setValue("coverUrl", volume.coverUrl ?? "", { shouldValidate: true });
+    setValue("googleVolumeId", volume.googleVolumeId, { shouldValidate: true });
+    setValue("externalUrl", volume.externalUrl ?? "", { shouldValidate: true });
+  };
 
   const handleSelectStatus = (nextStatus: BookStatus) => {
     setValue("status", nextStatus, { shouldValidate: true });
@@ -126,6 +155,56 @@ function BookFormInner({ book, subjects, onCancel, onSubmit }: InnerFormProps) {
         >
           {submitError}
         </p>
+      ) : null}
+
+      <GoogleBooksSearchBox
+        onSelect={handleSelectGoogleBook}
+        fallbackColor={selectedColor}
+      />
+
+      {selectedCoverUrl || selectedExternalUrl ? (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-subtle/40 p-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <BookCoverThumb
+              src={selectedCoverUrl || null}
+              title={selectedTitle || "Livro"}
+              fallbackColor={selectedColor}
+              size="sm"
+              showFallback={Boolean(selectedCoverUrl)}
+            />
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-xs font-medium text-foreground">
+                {selectedCoverUrl
+                  ? "Capa vinculada do Google Books"
+                  : "Livro vinculado ao Google Books"}
+              </p>
+              {selectedExternalUrl ? (
+                <a
+                  href={selectedExternalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] text-focus-strong hover:underline"
+                >
+                  Abrir no Google Livros
+                  <ExternalLink className="size-3" aria-hidden="true" />
+                </a>
+              ) : null}
+            </div>
+          </div>
+
+          {selectedCoverUrl ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-8 shrink-0 px-2 text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => setValue("coverUrl", "", { shouldValidate: true })}
+            >
+              <X className="size-3.5" aria-hidden="true" />
+              Remover capa
+            </Button>
+          ) : null}
+        </div>
       ) : null}
 
       {/* Informações do livro */}

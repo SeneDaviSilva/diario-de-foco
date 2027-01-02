@@ -43,13 +43,17 @@ export type Database = {
         Row: {
           author: string | null
           cover_color: string
+          cover_url: string | null
           created_at: string
           current_page: number
           deleted_at: string | null
+          external_url: string | null
           favorite_quotes: string | null
           finished_at: string | null
+          google_volume_id: string | null
           id: string
           key_takeaways: string | null
+          last_synced_at: string | null
           rating: number | null
           started_at: string | null
           status: Database["public"]["Enums"]["book_status"]
@@ -64,13 +68,17 @@ export type Database = {
         Insert: {
           author?: string | null
           cover_color?: string
+          cover_url?: string | null
           created_at?: string
           current_page?: number
           deleted_at?: string | null
+          external_url?: string | null
           favorite_quotes?: string | null
           finished_at?: string | null
+          google_volume_id?: string | null
           id?: string
           key_takeaways?: string | null
+          last_synced_at?: string | null
           rating?: number | null
           started_at?: string | null
           status?: Database["public"]["Enums"]["book_status"]
@@ -84,13 +92,17 @@ export type Database = {
         Update: {
           author?: string | null
           cover_color?: string
+          cover_url?: string | null
           created_at?: string
           current_page?: number
           deleted_at?: string | null
+          external_url?: string | null
           favorite_quotes?: string | null
           finished_at?: string | null
+          google_volume_id?: string | null
           id?: string
           key_takeaways?: string | null
+          last_synced_at?: string | null
           rating?: number | null
           started_at?: string | null
           status?: Database["public"]["Enums"]["book_status"]

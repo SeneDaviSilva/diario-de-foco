@@ -5,7 +5,7 @@ Um web app (**PWA instalável no PC e no celular**) de diário de estudos com Po
 ## Funcionalidades
 
 - **Matérias & Grupos:** criar, editar, arquivar, excluir com confirmação segura, **empacotar em grupos** (criar, renomear, recolher/expandir, reordenar grupos e **arrastar e soltar** matérias dentro e entre grupos), além de busca sem acentos, filtro por grupo e 7 opções de ordenação (personalizada, alfabética/numérica natural, data de criação e meta semanal).
-- **Estante de Livros (em Matérias):** registro de livros com status (*Quero ler*, *Lendo*, *Lido*), lombada colorida, matéria vinculada opcional, avaliação (`1–5`), barra de progresso (`+10 págs` / `Concluir`), **fichamento opcional** (*O que eu entendi*, *Principais aprendizados*, *Trechos marcantes*), modo leitura, exclusão com *"Desfazer"* e exportação/sincronização em Markdown para o Obsidian (`06_Biblioteca/`).
+- **Estante de Livros (em Matérias):** registro de livros com status (*Quero ler*, *Lendo*, *Lido*), busca automática no **Google Books** (título, autor ou ISBN via rota server-side protegida por sessão), **capa real** com fallback para lombada colorida, link externo para o Google Livros, matéria vinculada opcional, avaliação (`1–5`), barra de progresso (`+10 págs` / `Concluir`), **fichamento opcional** (*O que eu entendi*, *Principais aprendizados*, *Trechos marcantes*), modo leitura, exclusão com *"Desfazer"* e exportação/sincronização em Markdown para o Obsidian (`06_Biblioteca/`).
 - **Tarefas:** vinculadas a matérias, com prioridade, prazo, pomodoros estimados, visão em **Lista** e **Quadro Kanban** (arrastar e soltar no desktop + menu rápido *"Mover para..."* no celular), filtros, destaque de atrasadas, botão **"Estudar agora"** e exclusão com **"Desfazer"**.
 - **Pomodoro & Cronômetro livre:** motor puro baseado em timestamps (preciso em segundo plano, ao recarregar ou fechar e reabrir o app), pausa/retomada acumuladas, ciclos até pausa longa, som (Web Audio API), notificações do navegador, tempo no título da aba, atalho **`Espaço`**, modo foco em tela cheia e salvamento idempotente (`client_id`).
 - **Diário:** modal opcional pós-foco (*O que estudei?*, *Dificuldades*, nota de foco 1–5), linha do tempo agrupada por dia no fuso local, busca sem acentos, filtros, lançamento/edição manual e exclusão com **"Desfazer"**.
@@ -57,6 +57,9 @@ Copie `.env.example` para `.env.local` e preencha com as chaves públicas do seu
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://SEU-PROJETO.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=sua-chave-publica-aqui
+
+# Opcional: chave dedicada para a busca do Google Books (somente servidor)
+# GOOGLE_BOOKS_API_KEY=
 ```
 
 > **Segurança:** nunca versione `.env.local` e **nunca** coloque a chave `service_role` / `secret` em variáveis `NEXT_PUBLIC_`.
@@ -99,7 +102,7 @@ O projeto usa **Supabase CLI** com migrations versionadas em `supabase/migration
 
 > Os comandos com `--remote` operam direto no projeto linkado e **não exigem Docker Desktop** — Docker só é necessário para comandos locais como `supabase start` e `supabase db diff`.
 
-Os 9 arquivos em `supabase/migrations/` correspondem **nesta ordem exata** aos scripts idempotentes mantidos em `supabase/sql/` como referência para o SQL Editor:
+Os 10 arquivos em `supabase/migrations/` correspondem **nesta ordem exata** aos scripts idempotentes mantidos em `supabase/sql/` como referência para o SQL Editor:
 
 1. `20260101000001_schema.sql` (`supabase/sql/01_schema.sql`) — cria `subjects`, `tasks`, `study_sessions` e `user_settings`.
 2. `20260101000002_rls.sql` (`supabase/sql/02_rls.sql`) — concede permissões, habilita RLS e cria políticas por usuário.
@@ -110,6 +113,7 @@ Os 9 arquivos em `supabase/migrations/` correspondem **nesta ordem exata** aos s
 7. `20260101000007_delete_subject_rpc.sql` (`supabase/sql/07_delete_subject_rpc.sql`) — cria a função Postgres `delete_subject_atomic` (`security invoker`) para excluir uma matéria (e opcionalmente suas sessões) em uma única transação atômica, respeitando RLS.
 8. `20260101000008_atomic_operations_rpc.sql` (`supabase/sql/08_atomic_operations_rpc.sql`) — cria as funções Postgres `reorder_tasks_atomic`, `reorder_subjects_atomic`, `reorder_subject_groups_atomic` e `create_subject_group_with_subjects` (`security invoker`) para executar reordenação de Kanban, matérias/grupos e criação de grupo já com matérias em transação única.
 9. `20260101000009_performance_and_rls.sql` (`supabase/sql/09_performance_and_rls.sql`) — cria `normalize_search_text`, as RPCs `get_dashboard_summary` (agregados/streak no fuso do navegador) e `list_journal_sessions_page` (paginação + busca sem acentos sobre todo o histórico), índice parcial para o Diário e otimiza todas as políticas RLS com `(select auth.uid())` e `to authenticated`.
+10. `20260101000010_books_google_metadata.sql` (`supabase/sql/10_books_google_metadata.sql`) — adiciona em `books` as colunas `cover_url`, `google_volume_id`, `external_url` e `last_synced_at`, constraints HTTPS e índice único parcial por `(user_id, google_volume_id)`.
 
 No painel do Supabase em **Authentication → URL Configuration**, configure:
 
@@ -134,7 +138,7 @@ scripts/
 └── sync-obsidian.mjs     # sincronização local 1-comando para o cofre do Obsidian
 supabase/
 ├── config.jsonc          # configuração do projeto no Supabase CLI
-├── migrations/           # migrations versionadas (20260101000001..09_*.sql)
+├── migrations/           # migrations versionadas (20260101000001..10_*.sql)
 └── sql/                  # scripts idempotentes de referência para o SQL Editor
     ├── 01_schema.sql
     ├── 02_rls.sql
@@ -144,11 +148,13 @@ supabase/
     ├── 06_books.sql
     ├── 07_delete_subject_rpc.sql
     ├── 08_atomic_operations_rpc.sql
-    └── 09_performance_and_rls.sql
+    ├── 09_performance_and_rls.sql
+    └── 10_books_google_metadata.sql
 src/
 ├── app/
 │   ├── (auth)/          # login, cadastro, esqueci-senha, redefinir-senha
 │   ├── (app)/           # /, /foco, /tarefas, /materias, /diario, /configuracoes
+│   ├── api/google-books/search/ # Route Handler protegido por sessão (busca Google Books)
 │   ├── auth/callback/   # Route Handler: troca code por sessão via cookies
 │   ├── manifest.ts      # /manifest.webmanifest (PWA)
 │   └── not-found.tsx    # página 404
@@ -259,7 +265,7 @@ A suíte **Vitest** cobre:
 
 - Motor do Pomodoro e cronômetro livre por timestamps (pausa/retomada, segundo plano, reload, ciclos, regra de 1 minuto, idempotência e título da aba), persistência local isolada por `userId`, fila offline (`getSession()` + evento `"online"`) e isolamento de re-render entre `TimerContext` e `TimerClockContext`.
 - Cálculos do Dashboard (funções puras e helpers `*FromTotals`), serviço RPC `get_dashboard_summary`, streak, recorde, totais, distribuição por matéria, metas semanais, mapa de calor anual e resumo de tarefas.
-- Regras de matérias (grupos, ordenação personalizada/natural, filtros e movimentação), tarefas (atrasos, semana seg–dom, busca sem acentos e Kanban) e livros (progresso, KPIs, filtros, ordenação e Markdown).
+- Regras de matérias (grupos, ordenação personalizada/natural, filtros e movimentação), tarefas (atrasos, semana seg–dom, busca sem acentos e Kanban) e livros (progresso, KPIs, filtros, ordenação, Markdown e normalização/sanitização do Google Books).
 - Hooks e services com TanStack Query (`useTasks`, `useJournal` com `useInfiniteQuery`, `useCurrentUser` limpando cache no logout), paginação `.range()` e chamadas RPC atômicas (`delete_subject_atomic`, `reorder_*_atomic`, `create_subject_group_with_subjects`, `list_journal_sessions_page`).
 - Regras do Diário (agrupamento por dia no fuso local, filtros e timestamps manuais).
 - Exportadores CSV (UTF-8 BOM / RFC 4180), JSON e planejador de sincronização com o Obsidian.

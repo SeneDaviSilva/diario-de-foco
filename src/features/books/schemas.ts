@@ -37,6 +37,26 @@ export const bookFormSchema = z.object({
   coverColor: z
     .string()
     .regex(/^#[0-9A-Fa-f]{6}$/, "Selecione uma cor válida."),
+  coverUrl: z
+    .string()
+    .trim()
+    .max(1000, "URL da capa muito longa.")
+    .refine(
+      (value) => !value || /^https:\/\//.test(value),
+      "A URL da capa deve começar com https://.",
+    ),
+  googleVolumeId: z
+    .string()
+    .trim()
+    .max(120, "Identificador inválido."),
+  externalUrl: z
+    .string()
+    .trim()
+    .max(1000, "Link externo muito longo.")
+    .refine(
+      (value) => !value || /^https:\/\//.test(value),
+      "O link deve começar com https://.",
+    ),
   totalPages: optionalPageField,
   currentPage: optionalPageField,
   rating: z.number().int().min(1).max(5).nullable(),
