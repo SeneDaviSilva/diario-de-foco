@@ -9,7 +9,10 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
-    "sync:obsidian": "node scripts/sync-obsidian.mjs"
+    "sync:obsidian": "node scripts/sync-obsidian.mjs",
+    "db:push:dry": "npx supabase db push --remote --dry-run",
+    "db:push": "npx supabase db push --remote",
+    "db:types": "node scripts/generate-db-types.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

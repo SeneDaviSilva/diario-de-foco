@@ -85,20 +85,31 @@ Abra [http://localhost:3000](http://localhost:3000) no navegador.
 - `npm run build` — build de produção e checagem TypeScript
 - `npm start` — serve o build de produção (necessário para testar o PWA completo em `localhost:3000`)
 - `npm run sync:obsidian` — sincroniza matérias, diários, dificuldades e livros com o cofre local do Obsidian (usa o mesmo login do app)
+- `npm run db:push:dry` — simula o envio de novas migrations para o projeto Supabase remoto (`--remote --dry-run`)
+- `npm run db:push` — aplica migrations pendentes no projeto Supabase remoto (`--remote`)
+- `npm run db:types` — gera `src/types/database.generated.ts` em UTF-8 a partir do schema remoto
 
-## Banco de dados (Supabase SQL Editor)
+## Banco de dados (Supabase CLI e SQL Editor)
 
-Execute os scripts em `supabase/sql/` **nesta ordem exata** pelo SQL Editor do Supabase (todos são idempotentes e seguros para reexecutar):
+O projeto usa **Supabase CLI** com migrations versionadas em `supabase/migrations/` (configuração em `supabase/config.jsonc`):
 
-1. `supabase/sql/01_schema.sql` — cria `subjects`, `tasks`, `study_sessions` e `user_settings`.
-2. `supabase/sql/02_rls.sql` — concede permissões, habilita RLS e cria políticas por usuário.
-3. `supabase/sql/03_indexes_and_triggers.sql` — cria índices, unicidade de idempotência (`client_id`), `updated_at`, trigger automático de `user_settings` e `notify pgrst, 'reload schema'`.
-4. `supabase/sql/04_subject_groups.sql` — cria `subject_groups` (grupos/pacotes de matérias) e adiciona `group_id` opcional em `subjects`.
-5. `supabase/sql/05_subject_ordering.sql` — adiciona `position` em `subjects` para persistir a ordenação personalizada via arrastar e soltar, com preenchimento inicial seguro e índice composto.
-6. `supabase/sql/06_books.sql` — cria o enum `book_status` e a tabela `books` (estante de livros com progresso, avaliação, resumo, aprendizados e citações), com RLS, índices e trigger `updated_at`.
-7. `supabase/sql/07_delete_subject_rpc.sql` — cria a função Postgres `delete_subject_atomic` (`security invoker`) para excluir uma matéria (e opcionalmente suas sessões) em uma única transação atômica, respeitando RLS.
-8. `supabase/sql/08_atomic_operations_rpc.sql` — cria as funções Postgres `reorder_tasks_atomic`, `reorder_subjects_atomic`, `reorder_subject_groups_atomic` e `create_subject_group_with_subjects` (`security invoker`) para executar reordenação de Kanban, matérias/grupos e criação de grupo já com matérias em transação única.
-9. `supabase/sql/09_performance_and_rls.sql` — cria `normalize_search_text`, as RPCs `get_dashboard_summary` (agregados/streak no fuso do navegador) e `list_journal_sessions_page` (paginação + busca sem acentos sobre todo o histórico), índice parcial para o Diário e otimiza todas as políticas RLS com `(select auth.uid())` e `to authenticated`.
+- `npm run db:push:dry` — valida o que seria aplicado no banco remoto sem alterar dados.
+- `npm run db:push` — envia migrations pendentes para o banco remoto.
+- `npm run db:types` — atualiza `src/types/database.generated.ts` em UTF-8 (via `scripts/generate-db-types.mjs`, evitando o problema de UTF-16 do redirecionamento `>` no PowerShell 5.1).
+
+> Os comandos com `--remote` operam direto no projeto linkado e **não exigem Docker Desktop** — Docker só é necessário para comandos locais como `supabase start` e `supabase db diff`.
+
+Os 9 arquivos em `supabase/migrations/` correspondem **nesta ordem exata** aos scripts idempotentes mantidos em `supabase/sql/` como referência para o SQL Editor:
+
+1. `20260101000001_schema.sql` (`supabase/sql/01_schema.sql`) — cria `subjects`, `tasks`, `study_sessions` e `user_settings`.
+2. `20260101000002_rls.sql` (`supabase/sql/02_rls.sql`) — concede permissões, habilita RLS e cria políticas por usuário.
+3. `20260101000003_indexes_and_triggers.sql` (`supabase/sql/03_indexes_and_triggers.sql`) — cria índices, unicidade de idempotência (`client_id`), `updated_at`, trigger automático de `user_settings` e `notify pgrst, 'reload schema'`.
+4. `20260101000004_subject_groups.sql` (`supabase/sql/04_subject_groups.sql`) — cria `subject_groups` (grupos/pacotes de matérias) e adiciona `group_id` opcional em `subjects`.
+5. `20260101000005_subject_ordering.sql` (`supabase/sql/05_subject_ordering.sql`) — adiciona `position` em `subjects` para persistir a ordenação personalizada via arrastar e soltar, com preenchimento inicial seguro e índice composto.
+6. `20260101000006_books.sql` (`supabase/sql/06_books.sql`) — cria o enum `book_status` e a tabela `books` (estante de livros com progresso, avaliação, resumo, aprendizados e citações), com RLS, índices e trigger `updated_at`.
+7. `20260101000007_delete_subject_rpc.sql` (`supabase/sql/07_delete_subject_rpc.sql`) — cria a função Postgres `delete_subject_atomic` (`security invoker`) para excluir uma matéria (e opcionalmente suas sessões) em uma única transação atômica, respeitando RLS.
+8. `20260101000008_atomic_operations_rpc.sql` (`supabase/sql/08_atomic_operations_rpc.sql`) — cria as funções Postgres `reorder_tasks_atomic`, `reorder_subjects_atomic`, `reorder_subject_groups_atomic` e `create_subject_group_with_subjects` (`security invoker`) para executar reordenação de Kanban, matérias/grupos e criação de grupo já com matérias em transação única.
+9. `20260101000009_performance_and_rls.sql` (`supabase/sql/09_performance_and_rls.sql`) — cria `normalize_search_text`, as RPCs `get_dashboard_summary` (agregados/streak no fuso do navegador) e `list_journal_sessions_page` (paginação + busca sem acentos sobre todo o histórico), índice parcial para o Diário e otimiza todas as políticas RLS com `(select auth.uid())` e `to authenticated`.
 
 No painel do Supabase em **Authentication → URL Configuration**, configure:
 
@@ -119,17 +130,21 @@ public/
 ├── offline.html         # fallback offline de navegação
 └── sw.js                # Service Worker manual (Network-First + Cache-First)
 scripts/
-└── sync-obsidian.mjs    # sincronização local 1-comando para o cofre do Obsidian
-supabase/sql/
-├── 01_schema.sql
-├── 02_rls.sql
-├── 03_indexes_and_triggers.sql
-├── 04_subject_groups.sql
-├── 05_subject_ordering.sql
-├── 06_books.sql
-├── 07_delete_subject_rpc.sql
-├── 08_atomic_operations_rpc.sql
-└── 09_performance_and_rls.sql
+├── generate-db-types.mjs # gera database.generated.ts em UTF-8 via Supabase CLI
+└── sync-obsidian.mjs     # sincronização local 1-comando para o cofre do Obsidian
+supabase/
+├── config.jsonc          # configuração do projeto no Supabase CLI
+├── migrations/           # migrations versionadas (20260101000001..09_*.sql)
+└── sql/                  # scripts idempotentes de referência para o SQL Editor
+    ├── 01_schema.sql
+    ├── 02_rls.sql
+    ├── 03_indexes_and_triggers.sql
+    ├── 04_subject_groups.sql
+    ├── 05_subject_ordering.sql
+    ├── 06_books.sql
+    ├── 07_delete_subject_rpc.sql
+    ├── 08_atomic_operations_rpc.sql
+    └── 09_performance_and_rls.sql
 src/
 ├── app/
 │   ├── (auth)/          # login, cadastro, esqueci-senha, redefinir-senha
@@ -157,7 +172,8 @@ src/
 │   ├── pwa-install-store.ts # captura global do evento beforeinstallprompt
 │   └── utils.ts         # cn(), formatação de relógio e durações
 ├── types/
-│   └── database.ts      # tipos TypeScript do schema do Supabase
+│   ├── database.generated.ts # tipos gerados pelo Supabase CLI (fonte do schema)
+│   └── database.ts      # deriva Database com refinamento dos campos CHECK e aliases
 └── proxy.ts             # proteção de rotas autenticadas (convenção Next.js 16)
 ```
 
@@ -211,7 +227,7 @@ Os hooks `use-tasks`, `use-subjects`, `use-journal` (`useInfiniteQuery` paginado
 1. Cada requisição protegida passa por `src/proxy.ts` → `updateSession()` (`src/lib/supabase/proxy.ts`).
 2. `updateSession()` chama `supabase.auth.getUser()` para validar e renovar os cookies de sessão no servidor, e delega a decisão de redirecionamento para `getAuthRedirect()` (`src/lib/supabase/route-rules.ts`).
 3. O Route Handler `src/app/auth/callback/route.ts` conclui confirmações de e-mail e recuperação de senha usando o client server-side.
-4. Todas as **6 tabelas** (`subjects`, `subject_groups`, `tasks`, `study_sessions`, `user_settings` e `books`) possuem **Row Level Security (RLS)** habilitada com políticas restritas a **`to authenticated`** usando **`(select auth.uid())`** (otimização de *initPlan* no Postgres), garantindo que cada usuário autenticado acesse apenas registros cujo `user_id` corresponda à sua conta. O Dashboard agrega totais, streak e séries no Postgres (`get_dashboard_summary`, recebendo o fuso do navegador), o Diário pagina via `useInfiniteQuery` + `list_journal_sessions_page` com busca sem acentos sobre todo o histórico, e leituras completas para exportação/Obsidian (`listStudySessions`, `listTasks` e `scripts/sync-obsidian.mjs`) usam paginação por `.range()`. Operações compostas (`delete_subject_atomic`, `reorder_tasks_atomic`, `reorder_subjects_atomic`, `reorder_subject_groups_atomic`, `create_subject_group_with_subjects`) executam em transação única via RPC Postgres `security invoker`. Os detalhes e a ordem exata de criação estão na seção [Banco de dados (Supabase SQL Editor)](#banco-de-dados-supabase-sql-editor) (`01_schema.sql` até `09_performance_and_rls.sql`).
+4. Todas as **6 tabelas** (`subjects`, `subject_groups`, `tasks`, `study_sessions`, `user_settings` e `books`) possuem **Row Level Security (RLS)** habilitada com políticas restritas a **`to authenticated`** usando **`(select auth.uid())`** (otimização de *initPlan* no Postgres), garantindo que cada usuário autenticado acesse apenas registros cujo `user_id` corresponda à sua conta. O Dashboard agrega totais, streak e séries no Postgres (`get_dashboard_summary`, recebendo o fuso do navegador), o Diário pagina via `useInfiniteQuery` + `list_journal_sessions_page` com busca sem acentos sobre todo o histórico, e leituras completas para exportação/Obsidian (`listStudySessions`, `listTasks` e `scripts/sync-obsidian.mjs`) usam paginação por `.range()`. Operações compostas (`delete_subject_atomic`, `reorder_tasks_atomic`, `reorder_subjects_atomic`, `reorder_subject_groups_atomic`, `create_subject_group_with_subjects`) executam em transação única via RPC Postgres `security invoker`. Os detalhes e a ordem exata de criação estão na seção [Banco de dados (Supabase CLI e SQL Editor)](#banco-de-dados-supabase-cli-e-sql-editor) (`20260101000001_schema.sql` até `20260101000009_performance_and_rls.sql`).
 
 ### Timer por timestamps, fila offline e PWA
 
@@ -226,7 +242,7 @@ Os hooks `use-tasks`, `use-subjects`, `use-journal` (`useInfiniteQuery` paginado
 | :--- | :--- |
 | **Feature-based em vez de Clean Architecture / DDD** | Mantém coesão por funcionalidade e regras puras testáveis em `domain/`, evitando boilerplate de camadas abstratas desnecessárias para o escopo atual. |
 | **Next.js 16 App Router com `src/proxy.ts`** | Acompanha a convenção oficial desta versão do Next.js (substituindo `middleware.ts`) e aproveita `cacheComponents: true` com separação clara entre rotas públicas `(auth)` e privadas `(app)`. |
-| **Supabase + RLS + SQL idempotente em `supabase/sql/`** | Elimina a necessidade de manter uma API intermediária para CRUD simples, delegando isolamento de dados ao próprio Postgres e permitindo aplicar mudanças de schema pelo SQL Editor com segurança na reexecução. |
+| **Supabase + RLS + migrations CLI e tipos gerados** | Elimina a necessidade de manter uma API intermediária para CRUD simples, delegando isolamento de dados ao próprio Postgres. As migrations em `supabase/migrations/` versionam o histórico do schema (sem exigir Docker para comandos `--remote`), `supabase/sql/` permanece como referência idempotente para o SQL Editor e `src/types/database.generated.ts` (refinado em `src/types/database.ts`) mantém os tipos sincronizados com o banco real. |
 | **RPCs Postgres `security invoker` para operações compostas** | Garante atomicidade em exclusões, reordenações em lote e criação de grupo com matérias em uma única transação, mantendo o respeito às políticas RLS do usuário autenticado. |
 | **Agregados do Dashboard e busca do Diário no Postgres + RLS otimizado** | Evita baixar todo o histórico de sessões para o navegador a cada abertura, preserva fuso local/semana seg–dom, mantém busca sem acentos em todo o histórico via `useInfiniteQuery` e evita reavaliação por linha nas políticas RLS com `(select auth.uid())` + `to authenticated`. |
 | **TanStack Query com query keys centralizadas** | Elimina `useEffect` repetidos e recargas redundantes entre rotas, padroniza mutações otimistas com rollback e garante limpeza completa do cache no logout (`queryClient.clear()`). |
