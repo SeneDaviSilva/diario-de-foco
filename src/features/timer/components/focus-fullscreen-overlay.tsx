@@ -4,6 +4,7 @@ import * as React from "react";
 import { Minimize2, Pause, Play, Square } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useTimerClock } from "../context/timer-provider";
 import { getPhaseLabel } from "../domain/timer-engine";
 import type { TimerMode, TimerPhase, TimerStatus } from "../domain/types";
 import { TimerRing } from "./timer-ring";
@@ -11,8 +12,6 @@ import { TimerRing } from "./timer-ring";
 interface FocusFullscreenOverlayProps {
   open: boolean;
   onClose: () => void;
-  displaySeconds: number;
-  progressRatio: number;
   mode: TimerMode;
   phase: TimerPhase;
   status: TimerStatus;
@@ -23,11 +22,31 @@ interface FocusFullscreenOverlayProps {
   onStop: () => void;
 }
 
+function FullscreenTimerRing({
+  mode,
+  phase,
+  status,
+}: {
+  mode: TimerMode;
+  phase: TimerPhase;
+  status: TimerStatus;
+}) {
+  const clock = useTimerClock();
+  return (
+    <TimerRing
+      seconds={clock.displaySeconds}
+      progressRatio={clock.progressRatio}
+      mode={mode}
+      phase={phase}
+      status={status}
+      size="large"
+    />
+  );
+}
+
 export function FocusFullscreenOverlay({
   open,
   onClose,
-  displaySeconds,
-  progressRatio,
   mode,
   phase,
   status,
@@ -80,14 +99,7 @@ export function FocusFullscreenOverlay({
       </div>
 
       <div className="flex flex-col items-center gap-6">
-        <TimerRing
-          seconds={displaySeconds}
-          progressRatio={progressRatio}
-          mode={mode}
-          phase={phase}
-          status={status}
-          size="large"
-        />
+        <FullscreenTimerRing mode={mode} phase={phase} status={status} />
 
         {(subjectName || taskTitle) ? (
           <div className="text-center">

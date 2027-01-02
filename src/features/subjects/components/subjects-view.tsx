@@ -2,30 +2,13 @@
 
 import * as React from "react";
 import {
-  DndContext,
-  DragOverlay,
-  KeyboardSensor,
-  PointerSensor,
-  TouchSensor,
-  closestCorners,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-  type DragStartEvent,
-} from "@dnd-kit/core";
-import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import {
-  Archive,
   BookMarked,
-  BookOpen,
   FolderPlus,
   Loader2,
   Plus,
   RefreshCw,
-  SearchX,
 } from "lucide-react";
 import { toast } from "sonner";
-import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -39,71 +22,21 @@ import {
   subscribeObsidianVaultChange,
   syncObsidianVaultFromSupabase,
 } from "@/features/settings/lib/obsidian-fs-sync";
-import { cn } from "@/lib/utils";
 import type { Book, Subject, SubjectGroup } from "@/types/database";
 import {
   filterSubjects,
   groupSubjectsByGroup,
-  isSubjectSortOption,
   sortSubjects,
-  type SubjectSortOption,
 } from "../domain/subject-helpers";
+import { useSubjectSort } from "../hooks/use-subject-sort";
 import { useSubjects } from "../hooks/use-subjects";
+import { ActiveSubjectsBoard } from "./active-subjects-board";
+import { ArchivedSubjectsGrid } from "./archived-subjects-grid";
 import { DeleteSubjectDialog } from "./delete-subject-dialog";
-import {
-  DroppableSubjectGroup,
-  DroppableUngroupedSection,
-  GROUP_DROPPABLE_PREFIX,
-  UNGROUPED_DROPPABLE_ID,
-} from "./droppable-subject-group";
-import { SubjectCard } from "./subject-card";
 import { SubjectFiltersBar } from "./subject-filters-bar";
 import { SubjectFormDialog } from "./subject-form-dialog";
 import { SubjectGroupDialog } from "./subject-group-dialog";
-
-type SubjectTab = "active" | "books" | "archived";
-
-const SORT_STORAGE_KEY = "diario-de-foco:subjects-sort";
-const SORT_CHANGE_EVENT = "diario-de-foco:subjects-sort-change";
-
-function getSavedSubjectSort(): SubjectSortOption {
-  if (typeof window === "undefined") {
-    return "custom";
-  }
-  try {
-    const saved = window.localStorage.getItem(SORT_STORAGE_KEY);
-    if (saved && isSubjectSortOption(saved)) {
-      return saved;
-    }
-  } catch {
-    // ignora indisponibilidade de storage
-  }
-  return "custom";
-}
-
-function saveSubjectSort(next: SubjectSortOption): void {
-  if (typeof window === "undefined") {
-    return;
-  }
-  try {
-    window.localStorage.setItem(SORT_STORAGE_KEY, next);
-  } catch {
-    // ignora quota/modo privado
-  }
-  window.dispatchEvent(new Event(SORT_CHANGE_EVENT));
-}
-
-function subscribeSubjectSort(callback: () => void): () => void {
-  if (typeof window === "undefined") {
-    return () => {};
-  }
-  window.addEventListener(SORT_CHANGE_EVENT, callback);
-  window.addEventListener("storage", callback);
-  return () => {
-    window.removeEventListener(SORT_CHANGE_EVENT, callback);
-    window.removeEventListener("storage", callback);
-  };
-}
+import { SubjectsTabsBar, type SubjectTab } from "./subjects-tabs-bar";
 
 export function SubjectsView() {
   const {
@@ -139,16 +72,10 @@ export function SubjectsView() {
     remove: removeBook,
   } = useBooks();
 
-  const sortBy = React.useSyncExternalStore(
-    subscribeSubjectSort,
-    getSavedSubjectSort,
-    () => "custom" as SubjectSortOption,
-  );
-
+  const { sortBy, setSortBy } = useSubjectSort();
   const [tab, setTab] = React.useState<SubjectTab>("active");
   const [search, setSearch] = React.useState("");
   const [groupFilter, setGroupFilter] = React.useState("all");
-  const [activeDragId, setActiveDragId] = React.useState<string | null>(null);
 
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editingSubject, setEditingSubject] = React.useState<Subject | null>(
@@ -171,24 +98,13 @@ export function SubjectsView() {
   const [collapsedGroupIds, setCollapsedGroupIds] = React.useState<
     Record<string, boolean>
   >({});
+
   const [obsidianConnected, setObsidianConnected] = React.useState(false);
   const [syncingObsidian, setSyncingObsidian] = React.useState(false);
 
   const [bookDialogOpen, setBookDialogOpen] = React.useState(false);
   const [editingBook, setEditingBook] = React.useState<Book | null>(null);
   const [readingBook, setReadingBook] = React.useState<Book | null>(null);
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: { distance: 6 },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: { delay: 180, tolerance: 6 },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
-  );
 
   React.useEffect(() => {
     let active = true;
@@ -233,7 +149,6 @@ export function SubjectsView() {
     () => new Map(groups.map((item) => [item.id, item.name])),
     [groups],
   );
-
   const subjectByIdMap = React.useMemo(
     () => new Map(subjects.map((item) => [item.id, item])),
     [subjects],
@@ -293,14 +208,7 @@ export function SubjectsView() {
   const dragEnabled =
     tab === "active" && sortBy === "custom" && search.trim().length === 0;
   const canReorderGroups =
-    dragEnabled &&
-    effectiveGroupFilter === "all" &&
-    visibleGrouped.length > 1;
-
-  const activeDragSubject = React.useMemo(
-    () => activeSubjects.find((item) => item.id === activeDragId) ?? null,
-    [activeSubjects, activeDragId],
-  );
+    dragEnabled && effectiveGroupFilter === "all" && visibleGrouped.length > 1;
 
   const openCreateSubject = (groupId: string | null = null) => {
     setEditingSubject(null);
@@ -350,45 +258,7 @@ export function SubjectsView() {
 
   const resetToCustomSort = () => {
     setSearch("");
-    saveSubjectSort("custom");
-  };
-
-  const handleDragStart = (event: DragStartEvent) => {
-    setActiveDragId(String(event.active.id));
-  };
-
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-    setActiveDragId(null);
-
-    if (!over || !dragEnabled) {
-      return;
-    }
-
-    const activeId = String(active.id);
-    const overId = String(over.id);
-
-    if (activeId === overId) {
-      return;
-    }
-
-    if (overId === UNGROUPED_DROPPABLE_ID) {
-      void moveAndReorderSubject(activeId, null, null);
-      return;
-    }
-
-    if (overId.startsWith(GROUP_DROPPABLE_PREFIX)) {
-      const targetGroupId = overId.slice(GROUP_DROPPABLE_PREFIX.length);
-      void moveAndReorderSubject(activeId, targetGroupId, null);
-      return;
-    }
-
-    const overSubject = activeSubjects.find((item) => item.id === overId);
-    if (!overSubject) {
-      return;
-    }
-
-    void moveAndReorderSubject(activeId, overSubject.group_id, overSubject.id);
+    setSortBy("custom");
   };
 
   const showFiltersBar =
@@ -427,11 +297,7 @@ export function SubjectsView() {
               <FolderPlus className="size-4" aria-hidden="true" />
               Novo grupo
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={openCreateBook}
-            >
+            <Button type="button" variant="outline" onClick={openCreateBook}>
               <BookMarked className="size-4 text-focus-strong" aria-hidden="true" />
               Novo livro
             </Button>
@@ -447,68 +313,13 @@ export function SubjectsView() {
         }
       />
 
-      {/* Filtro Ativas / Livros / Arquivadas */}
-      <div
-        role="tablist"
-        aria-label="Filtrar matérias e livros"
-        className="inline-flex flex-wrap rounded-xl border border-border bg-surface-subtle p-1"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "active"}
-          onClick={() => setTab("active")}
-          className={cn(
-            "inline-flex cursor-pointer items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors",
-            tab === "active"
-              ? "bg-card text-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          <span>Ativas</span>
-          <span className="font-timer rounded-full bg-surface-subtle px-2 py-0.5 text-xs text-muted-foreground">
-            {activeSubjects.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "books"}
-          onClick={() => setTab("books")}
-          className={cn(
-            "inline-flex cursor-pointer items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors",
-            tab === "books"
-              ? "bg-card text-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          <BookMarked className="size-3.5" aria-hidden="true" />
-          <span>Livros</span>
-          <span className="font-timer rounded-full bg-surface-subtle px-2 py-0.5 text-xs text-muted-foreground">
-            {books.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "archived"}
-          onClick={() => setTab("archived")}
-          className={cn(
-            "inline-flex cursor-pointer items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors",
-            tab === "archived"
-              ? "bg-card text-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          <Archive className="size-3.5" aria-hidden="true" />
-          <span>Arquivadas</span>
-          <span className="font-timer rounded-full bg-surface-subtle px-2 py-0.5 text-xs text-muted-foreground">
-            {archivedSubjects.length}
-          </span>
-        </button>
-      </div>
+      <SubjectsTabsBar
+        tab={tab}
+        onChange={setTab}
+        activeCount={activeSubjects.length}
+        booksCount={books.length}
+        archivedCount={archivedSubjects.length}
+      />
 
       {showFiltersBar ? (
         <SubjectFiltersBar
@@ -517,7 +328,7 @@ export function SubjectsView() {
           groupFilter={effectiveGroupFilter}
           onGroupFilterChange={setGroupFilter}
           sortBy={sortBy}
-          onSortChange={saveSubjectSort}
+          onSortChange={setSortBy}
           groups={groups}
           showGroupFilter={hasGroups}
           showDragHint={
@@ -580,152 +391,48 @@ export function SubjectsView() {
           </CardContent>
         </Card>
       ) : tab === "archived" ? (
-        archivedSubjects.length === 0 ? (
-          <EmptyState
-            icon={Archive}
-            title="Nenhuma matéria arquivada"
-            description="Quando concluir um curso ou disciplina, arquive a matéria para limpar sua visão sem perder o histórico de estudos."
-          />
-        ) : filteredArchivedSubjects.length === 0 ? (
-          <EmptyState
-            icon={SearchX}
-            title="Nenhuma matéria arquivada encontrada"
-            description="Ajuste a busca ou o filtro de grupo para ver suas matérias arquivadas."
-            action={
-              <Button type="button" variant="outline" onClick={clearFilters}>
-                Limpar filtros
-              </Button>
-            }
-          />
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredArchivedSubjects.map((subject) => (
-              <SubjectCard
-                key={subject.id}
-                subject={subject}
-                groups={groups}
-                groupName={
-                  subject.group_id
-                    ? groupNameMap.get(subject.group_id)
-                    : undefined
-                }
-                onEdit={openEditSubject}
-                onDelete={setDeletingSubject}
-                onToggleArchive={(target) => void toggleArchive(target)}
-                onMoveToGroup={(target, groupId) =>
-                  void moveSubjectToGroup(target, groupId)
-                }
-              />
-            ))}
-          </div>
-        )
-      ) : activeSubjects.length === 0 && !hasGroups ? (
-        <EmptyState
-          icon={BookOpen}
-          title="Crie sua primeira matéria"
-          description="Organize seus estudos por disciplina, idioma ou projeto — e crie grupos para empacotar matérias relacionadas."
-          action={
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <Button
-                type="button"
-                variant="focus"
-                onClick={() => openCreateSubject(null)}
-              >
-                <Plus className="size-4" aria-hidden="true" />
-                Nova matéria
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => openCreateGroup()}
-              >
-                <FolderPlus className="size-4" aria-hidden="true" />
-                Novo grupo
-              </Button>
-            </div>
+        <ArchivedSubjectsGrid
+          totalArchivedCount={archivedSubjects.length}
+          subjects={filteredArchivedSubjects}
+          groups={groups}
+          groupNameMap={groupNameMap}
+          onEdit={openEditSubject}
+          onDelete={setDeletingSubject}
+          onToggleArchive={(target) => void toggleArchive(target)}
+          onMoveToGroup={(target, groupId) =>
+            void moveSubjectToGroup(target, groupId)
           }
-        />
-      ) : visibleGrouped.length === 0 && ungrouped.length === 0 ? (
-        <EmptyState
-          icon={SearchX}
-          title="Nenhuma matéria encontrada"
-          description="Não encontramos matérias com os filtros atuais. Limpe os filtros para ver tudo novamente."
-          action={
-            <Button type="button" variant="outline" onClick={clearFilters}>
-              Limpar filtros
-            </Button>
-          }
+          onClearFilters={clearFilters}
         />
       ) : (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCorners}
-          onDragStart={handleDragStart}
-          onDragEnd={handleDragEnd}
-          onDragCancel={() => setActiveDragId(null)}
-        >
-          <div className="space-y-6">
-            {visibleGrouped.map((bucket, index) => (
-              <DroppableSubjectGroup
-                key={bucket.group.id}
-                bucket={bucket}
-                groups={groups}
-                isCollapsed={Boolean(collapsedGroupIds[bucket.group.id])}
-                onToggleCollapsed={toggleGroupCollapsed}
-                dragEnabled={dragEnabled}
-                canReorderGroups={canReorderGroups}
-                isFirst={index === 0}
-                isLast={index === visibleGrouped.length - 1}
-                onMoveGroup={(groupId, direction) =>
-                  void reorderGroup(groupId, direction)
-                }
-                onCreateSubjectInGroup={openCreateSubject}
-                onRenameGroup={openRenameGroup}
-                onDeleteGroup={(group) => void deleteGroup(group)}
-                onEditSubject={openEditSubject}
-                onDeleteSubject={setDeletingSubject}
-                onToggleArchive={(target) => void toggleArchive(target)}
-                onMoveSubjectToGroup={(target, groupId) =>
-                  void moveSubjectToGroup(target, groupId)
-                }
-                onCreateGroupForSubject={(target) =>
-                  openCreateGroup([target.id])
-                }
-              />
-            ))}
-
-            <DroppableUngroupedSection
-              subjects={ungrouped}
-              groups={groups}
-              showHeader={hasGroups}
-              dragEnabled={dragEnabled}
-              isDraggingAny={activeDragId !== null}
-              onEditSubject={openEditSubject}
-              onDeleteSubject={setDeletingSubject}
-              onToggleArchive={(target) => void toggleArchive(target)}
-              onMoveSubjectToGroup={(target, groupId) =>
-                void moveSubjectToGroup(target, groupId)
-              }
-              onCreateGroupForSubject={(target) =>
-                openCreateGroup([target.id])
-              }
-            />
-          </div>
-
-          <DragOverlay>
-            {activeDragSubject ? (
-              <SubjectCard
-                subject={activeDragSubject}
-                groups={groups}
-                isOverlay
-                onEdit={() => undefined}
-                onDelete={() => undefined}
-                onToggleArchive={() => undefined}
-                onMoveToGroup={() => undefined}
-              />
-            ) : null}
-          </DragOverlay>
-        </DndContext>
+        <ActiveSubjectsBoard
+          activeSubjects={activeSubjects}
+          groups={groups}
+          visibleGrouped={visibleGrouped}
+          ungrouped={ungrouped}
+          hasGroups={hasGroups}
+          dragEnabled={dragEnabled}
+          canReorderGroups={canReorderGroups}
+          collapsedGroupIds={collapsedGroupIds}
+          onToggleGroupCollapsed={toggleGroupCollapsed}
+          onMoveGroup={(groupId, direction) =>
+            void reorderGroup(groupId, direction)
+          }
+          onMoveAndReorderSubject={(activeId, targetGroupId, overSubjectId) =>
+            void moveAndReorderSubject(activeId, targetGroupId, overSubjectId)
+          }
+          onCreateSubject={openCreateSubject}
+          onCreateGroup={openCreateGroup}
+          onRenameGroup={openRenameGroup}
+          onDeleteGroup={(group) => void deleteGroup(group)}
+          onEditSubject={openEditSubject}
+          onDeleteSubject={setDeletingSubject}
+          onToggleArchive={(target) => void toggleArchive(target)}
+          onMoveSubjectToGroup={(target, groupId) =>
+            void moveSubjectToGroup(target, groupId)
+          }
+          onClearFilters={clearFilters}
+        />
       )}
 
       <SubjectFormDialog

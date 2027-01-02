@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn, formatTimerClock } from "@/lib/utils";
-import { useOptionalTimer } from "../context/timer-provider";
+import { useOptionalTimer, useOptionalTimerClock } from "../context/timer-provider";
 import { getPhaseLabel } from "../domain/timer-engine";
 
 interface ActiveTimerPillProps {
@@ -13,6 +13,7 @@ interface ActiveTimerPillProps {
 export function ActiveTimerPill({ compact = false }: ActiveTimerPillProps) {
   const pathname = usePathname();
   const timer = useOptionalTimer();
+  const clock = useOptionalTimerClock();
 
   if (!timer || timer.isIdle || pathname === "/foco") {
     return null;
@@ -21,12 +22,12 @@ export function ActiveTimerPill({ compact = false }: ActiveTimerPillProps) {
   const isBreak =
     timer.state.mode === "pomodoro" && timer.state.phase !== "focus";
   const label = getPhaseLabel(timer.state.mode, timer.state.phase);
-  const clock = formatTimerClock(timer.displaySeconds);
+  const clockText = formatTimerClock(clock?.displaySeconds ?? 0);
 
   return (
     <Link
       href="/foco"
-      aria-label={`Voltar ao timer (${label}, ${clock})`}
+      aria-label={`Voltar ao timer (${label}, ${clockText})`}
       className={cn(
         "flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
         isBreak
@@ -46,7 +47,7 @@ export function ActiveTimerPill({ compact = false }: ActiveTimerPillProps) {
         />
         {compact ? null : <span>{label}</span>}
       </span>
-      <span className="font-timer">{clock}</span>
+      <span className="font-timer">{clockText}</span>
     </Link>
   );
 }

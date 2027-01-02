@@ -5,7 +5,10 @@ import { Play, Sparkles, Timer } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { useOptionalTimer } from "@/features/timer/context/timer-provider";
+import {
+  useOptionalTimer,
+  useOptionalTimerClock,
+} from "@/features/timer/context/timer-provider";
 import { getPhaseLabel } from "@/features/timer/domain/timer-engine";
 import { formatTimerClock } from "@/lib/utils";
 import type { Subject, Task } from "@/types/database";
@@ -14,6 +17,15 @@ interface StudyNowHeroProps {
   subjects: Subject[];
   tasks: Task[];
   latestSubjectId: string | null;
+}
+
+function ActiveTimerClockDisplay() {
+  const clock = useOptionalTimerClock();
+  return (
+    <p className="font-timer text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
+      {formatTimerClock(clock?.displaySeconds ?? 0)}
+    </p>
+  );
 }
 
 export function StudyNowHero({
@@ -48,9 +60,7 @@ export function StudyNowHero({
             </Badge>
 
             <div className="space-y-1">
-              <p className="font-timer text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
-                {formatTimerClock(timer.displaySeconds)}
-              </p>
+              <ActiveTimerClockDisplay />
               <p className="text-sm text-muted-foreground">
                 {activeSubject ? activeSubject.name : "Estudo ativo"}
                 {activeTask ? ` · ${activeTask.title}` : ""}
