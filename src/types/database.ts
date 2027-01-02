@@ -43,6 +43,7 @@ type BookGoogleMetadataColumns = {
   google_volume_id: string | null;
   external_url: string | null;
   last_synced_at: string | null;
+  last_read_at: string | null;
 };
 
 type BooksTableWithGoogleMetadata = Omit<
@@ -63,13 +64,53 @@ type BooksTableWithGoogleMetadata = Omit<
     Partial<BookGoogleMetadataColumns>;
 };
 
+type GoogleBooksConnectionsTable = {
+  Row: {
+    user_id: string;
+    access_token: string;
+    refresh_token: string | null;
+    expires_at: string;
+    scope: string;
+    last_synced_at: string | null;
+    created_at: string;
+    updated_at: string;
+  };
+  ComputedFields: never;
+  Insert: {
+    user_id: string;
+    access_token: string;
+    refresh_token?: string | null;
+    expires_at: string;
+    scope?: string;
+    last_synced_at?: string | null;
+    created_at?: string;
+    updated_at?: string;
+  };
+  Update: {
+    user_id?: string;
+    access_token?: string;
+    refresh_token?: string | null;
+    expires_at?: string;
+    scope?: string;
+    last_synced_at?: string | null;
+    created_at?: string;
+    updated_at?: string;
+  };
+  Relationships: [];
+};
+
 export interface Database extends Omit<GeneratedDatabase, "public"> {
   public: Omit<GeneratedPublicSchema, "Tables" | "Functions"> & {
     Tables: Omit<
       GeneratedTables,
-      "books" | "tasks" | "study_sessions" | "user_settings"
+      | "books"
+      | "tasks"
+      | "study_sessions"
+      | "user_settings"
+      | "google_books_connections"
     > & {
       books: BooksTableWithGoogleMetadata;
+      google_books_connections: GoogleBooksConnectionsTable;
       tasks: NarrowTable<
         GeneratedTables["tasks"],
         {
@@ -112,3 +153,5 @@ export type Task = Database["public"]["Tables"]["tasks"]["Row"];
 export type StudySession = Database["public"]["Tables"]["study_sessions"]["Row"];
 export type Book = Database["public"]["Tables"]["books"]["Row"];
 export type UserSettings = Database["public"]["Tables"]["user_settings"]["Row"];
+export type GoogleBooksConnection =
+  Database["public"]["Tables"]["google_books_connections"]["Row"];

@@ -53,6 +53,7 @@ export type Database = {
           google_volume_id: string | null
           id: string
           key_takeaways: string | null
+          last_read_at: string | null
           last_synced_at: string | null
           rating: number | null
           started_at: string | null
@@ -78,6 +79,7 @@ export type Database = {
           google_volume_id?: string | null
           id?: string
           key_takeaways?: string | null
+          last_read_at?: string | null
           last_synced_at?: string | null
           rating?: number | null
           started_at?: string | null
@@ -102,6 +104,7 @@ export type Database = {
           google_volume_id?: string | null
           id?: string
           key_takeaways?: string | null
+          last_read_at?: string | null
           last_synced_at?: string | null
           rating?: number | null
           started_at?: string | null
@@ -122,6 +125,40 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      google_books_connections: {
+        Row: {
+          access_token: string
+          created_at: string
+          expires_at: string
+          last_synced_at: string | null
+          refresh_token: string | null
+          scope: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_token: string
+          created_at?: string
+          expires_at: string
+          last_synced_at?: string | null
+          refresh_token?: string | null
+          scope?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          access_token?: string
+          created_at?: string
+          expires_at?: string
+          last_synced_at?: string | null
+          refresh_token?: string | null
+          scope?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       study_sessions: {
         Row: {

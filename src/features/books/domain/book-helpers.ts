@@ -94,6 +94,20 @@ export function formatBookDateLabel(dateKey: string | null): string | null {
   return `${day}/${month}/${year}`;
 }
 
+export function formatBookTimestampLabel(iso: string | null): string | null {
+  if (!iso) {
+    return null;
+  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = date.getFullYear();
+  return `${day}/${month}/${year}`;
+}
+
 export function calculateBookStats(books: readonly Book[]): BookStats {
   let completed = 0;
   let reading = 0;

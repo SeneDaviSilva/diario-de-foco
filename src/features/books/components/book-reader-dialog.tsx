@@ -27,6 +27,7 @@ import { BOOK_STATUS_META } from "../constants";
 import {
   buildBookObsidianMarkdown,
   formatBookDateLabel,
+  formatBookTimestampLabel,
   getBookProgress,
   hasBookReflection,
   parseTakeawaysList,
@@ -62,6 +63,7 @@ export function BookReaderDialog({
     : [];
   const startedLabel = formatBookDateLabel(book.started_at);
   const finishedLabel = formatBookDateLabel(book.finished_at);
+  const lastReadLabel = formatBookTimestampLabel(book.last_read_at);
   const spineColor = book.cover_color || subject?.color || "#E5533D";
 
   const handleExportObsidian = () => {
@@ -150,7 +152,7 @@ export function BookReaderDialog({
                   {book.author ? `por ${book.author}` : "Sem autor informado"}
                 </DialogDescription>
 
-                {startedLabel || finishedLabel || progress ? (
+                {startedLabel || finishedLabel || progress || lastReadLabel ? (
                   <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                     {startedLabel ? (
                       <span className="inline-flex items-center gap-1 font-timer">
@@ -167,6 +169,11 @@ export function BookReaderDialog({
                     {progress ? (
                       <span className="font-timer">
                         {progress.currentPage}/{progress.totalPages} págs ({progress.percentage}%)
+                      </span>
+                    ) : null}
+                    {lastReadLabel ? (
+                      <span className="font-timer">
+                        Última leitura no Play Livros: {lastReadLabel}
                       </span>
                     ) : null}
                   </div>

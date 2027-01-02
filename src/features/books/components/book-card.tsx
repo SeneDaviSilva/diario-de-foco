@@ -16,6 +16,7 @@ import type { Book, Subject } from "@/types/database";
 import { BOOK_STATUS_META } from "../constants";
 import {
   formatBookDateLabel,
+  formatBookTimestampLabel,
   getBookProgress,
   hasBookReflection,
   parseTakeawaysList,
@@ -50,6 +51,7 @@ export function BookCard({
   const takeawaysCount = parseTakeawaysList(book.key_takeaways).length;
   const hasQuotes = Boolean(book.favorite_quotes?.trim());
   const finishedLabel = formatBookDateLabel(book.finished_at);
+  const lastReadLabel = formatBookTimestampLabel(book.last_read_at);
   const snippet =
     book.summary?.trim() ||
     parseTakeawaysList(book.key_takeaways)[0] ||
@@ -170,6 +172,12 @@ export function BookCard({
                 />
               </div>
             </div>
+          ) : null}
+
+          {lastReadLabel ? (
+            <p className="font-timer text-[11px] text-muted-foreground">
+              Última leitura no Play Livros: {lastReadLabel}
+            </p>
           ) : null}
 
           {/* Prévia do resumo / fichamento ou convite */}

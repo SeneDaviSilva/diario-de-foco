@@ -6,6 +6,7 @@ import {
   calculateBookStats,
   filterBooks,
   formatBookDateLabel,
+  formatBookTimestampLabel,
   getBookProgress,
   hasBookReflection,
   parseTakeawaysList,
@@ -26,6 +27,7 @@ function makeBook(overrides: Partial<Book>): Book {
     google_volume_id: overrides.google_volume_id ?? null,
     external_url: overrides.external_url ?? null,
     last_synced_at: overrides.last_synced_at ?? null,
+    last_read_at: overrides.last_read_at ?? null,
     total_pages: overrides.total_pages ?? null,
     current_page: overrides.current_page ?? 0,
     rating: overrides.rating ?? null,
@@ -95,6 +97,11 @@ describe("book-helpers", () => {
 
     expect(formatBookDateLabel("2027-01-01")).toBe("01/01/2027");
     expect(formatBookDateLabel(null)).toBeNull();
+    expect(
+      formatBookTimestampLabel(new Date(2027, 0, 1, 14, 30).toISOString()),
+    ).toBe("01/01/2027");
+    expect(formatBookTimestampLabel("invalid")).toBeNull();
+    expect(formatBookTimestampLabel(null)).toBeNull();
     expect(toSafeBookFileName('Clean Code: "Pro"')).toBe("Clean_Code_Pro");
   });
 

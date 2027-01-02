@@ -123,6 +123,46 @@ export function SubjectsView() {
     };
   }, []);
 
+  React.useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const requestedTab = params.get("tab");
+    const googleBooksResult = params.get("google_books");
+
+    if (requestedTab !== "livros" && !googleBooksResult) {
+      return;
+    }
+
+    const timerId = window.setTimeout(() => {
+      setTab("books");
+
+      if (googleBooksResult === "connected") {
+        toast.success(
+          "Conta Google Play Livros conectada! Clique em Sincronizar agora para importar seus livros.",
+        );
+      } else if (googleBooksResult === "cancelled") {
+        toast.info("Conexão com o Google Play Livros cancelada.");
+      } else if (googleBooksResult === "unconfigured") {
+        toast.error(
+          "Configure GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET no servidor para conectar.",
+        );
+      } else if (googleBooksResult === "error") {
+        toast.error(
+          "Não foi possível conectar ao Google Play Livros. Tente novamente.",
+        );
+      }
+
+      window.history.replaceState({}, "", "/materias");
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, []);
+
   const handleSyncObsidian = async () => {
     setSyncingObsidian(true);
     try {

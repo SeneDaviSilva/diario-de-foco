@@ -26,7 +26,9 @@ import {
   filterBooks,
   sortBooks,
 } from "../domain/book-helpers";
+import { useGooglePlayBooks } from "../hooks/use-google-play-books";
 import { BookCard } from "./book-card";
+import { GooglePlaySyncBar } from "./google-play-sync-bar";
 
 interface BooksShelfViewProps {
   books: Book[];
@@ -66,6 +68,7 @@ export function BooksShelfView({
   const [subjectFilter, setSubjectFilter] = React.useState("all");
   const [search, setSearch] = React.useState("");
   const [sortBy, setSortBy] = React.useState<BookSortOption>("recent");
+  const googlePlay = useGooglePlayBooks({ onSynced: onRefetch });
 
   const subjectMap = React.useMemo(
     () => new Map(subjects.map((subject) => [subject.id, subject])),
@@ -131,17 +134,28 @@ export function BooksShelfView({
 
   if (books.length === 0) {
     return (
-      <EmptyState
-        icon={BookMarked}
-        title="Monte sua estante de estudos"
-        description="Registre os livros que está lendo ou já leu, acompanhe páginas e guarde seu resumo com o que entendeu."
-        action={
-          <Button type="button" variant="focus" onClick={onCreateBook}>
-            <Plus className="size-4" aria-hidden="true" />
-            Adicionar primeiro livro
-          </Button>
-        }
-      />
+      <div className="space-y-4">
+        <GooglePlaySyncBar
+          status={googlePlay.status}
+          loading={googlePlay.loading}
+          syncing={googlePlay.syncing}
+          disconnecting={googlePlay.disconnecting}
+          error={googlePlay.error}
+          onSync={() => void googlePlay.syncNow()}
+          onDisconnect={() => void googlePlay.disconnect()}
+        />
+        <EmptyState
+          icon={BookMarked}
+          title="Monte sua estante de estudos"
+          description="Registre os livros que está lendo ou já leu, acompanhe páginas e guarde seu resumo com o que entendeu."
+          action={
+            <Button type="button" variant="focus" onClick={onCreateBook}>
+              <Plus className="size-4" aria-hidden="true" />
+              Adicionar primeiro livro
+            </Button>
+          }
+        />
+      </div>
     );
   }
 
@@ -158,6 +172,16 @@ export function BooksShelfView({
 
   return (
     <div className="space-y-5">
+      <GooglePlaySyncBar
+        status={googlePlay.status}
+        loading={googlePlay.loading}
+        syncing={googlePlay.syncing}
+        disconnecting={googlePlay.disconnecting}
+        error={googlePlay.error}
+        onSync={() => void googlePlay.syncNow()}
+        onDisconnect={() => void googlePlay.disconnect()}
+      />
+
       {/* KPIs rápidos da estante */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-2xl border border-border bg-card px-4 py-3.5">

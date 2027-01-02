@@ -209,6 +209,7 @@ describe("obsidian-sync-plan", () => {
         google_volume_id: null,
         external_url: null,
         last_synced_at: null,
+        last_read_at: null,
         total_pages: 425,
         current_page: 425,
         rating: 5,

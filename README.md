@@ -5,7 +5,7 @@ Um web app (**PWA instalável no PC e no celular**) de diário de estudos com Po
 ## Funcionalidades
 
 - **Matérias & Grupos:** criar, editar, arquivar, excluir com confirmação segura, **empacotar em grupos** (criar, renomear, recolher/expandir, reordenar grupos e **arrastar e soltar** matérias dentro e entre grupos), além de busca sem acentos, filtro por grupo e 7 opções de ordenação (personalizada, alfabética/numérica natural, data de criação e meta semanal).
-- **Estante de Livros (em Matérias):** registro de livros com status (*Quero ler*, *Lendo*, *Lido*), busca automática no **Google Books** (título, autor ou ISBN via rota server-side protegida por sessão), **capa real** com fallback para lombada colorida, link externo para o Google Livros, matéria vinculada opcional, avaliação (`1–5`), barra de progresso (`+10 págs` / `Concluir`), **fichamento opcional** (*O que eu entendi*, *Principais aprendizados*, *Trechos marcantes*), modo leitura, exclusão com *"Desfazer"* e exportação/sincronização em Markdown para o Obsidian (`06_Biblioteca/`).
+- **Estante de Livros (em Matérias):** registro de livros com status (*Quero ler*, *Lendo*, *Lido*), busca automática no **Google Books** (título, autor ou ISBN via rota server-side protegida por sessão), **conexão OAuth opcional com o Google Play Livros** (importa livros comprados das estantes oficiais, evita duplicatas por `google_volume_id` e registra a última atividade de leitura via `readingpositions`), **capa real** com fallback para lombada colorida, link externo para o Google Livros, matéria vinculada opcional, avaliação (`1–5`), barra de progresso (`+10 págs` / `Concluir`), **fichamento opcional** (*O que eu entendi*, *Principais aprendizados*, *Trechos marcantes*), modo leitura, exclusão com *"Desfazer"* e exportação/sincronização em Markdown para o Obsidian (`06_Biblioteca/`).
 - **Tarefas:** vinculadas a matérias, com prioridade, prazo, pomodoros estimados, visão em **Lista** e **Quadro Kanban** (arrastar e soltar no desktop + menu rápido *"Mover para..."* no celular), filtros, destaque de atrasadas, botão **"Estudar agora"** e exclusão com **"Desfazer"**.
 - **Pomodoro & Cronômetro livre:** motor puro baseado em timestamps (preciso em segundo plano, ao recarregar ou fechar e reabrir o app), pausa/retomada acumuladas, ciclos até pausa longa, som (Web Audio API), notificações do navegador, tempo no título da aba, atalho **`Espaço`**, modo foco em tela cheia e salvamento idempotente (`client_id`).
 - **Diário:** modal opcional pós-foco (*O que estudei?*, *Dificuldades*, nota de foco 1–5), linha do tempo agrupada por dia no fuso local, busca sem acentos, filtros, lançamento/edição manual e exclusão com **"Desfazer"**.
@@ -60,6 +60,10 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=sua-chave-publica-aqui
 
 # Opcional: chave dedicada para a busca do Google Books (somente servidor)
 # GOOGLE_BOOKS_API_KEY=
+
+# Opcional: credenciais OAuth 2.0 (Web) para conectar o Google Play Livros (somente servidor)
+# GOOGLE_CLIENT_ID=
+# GOOGLE_CLIENT_SECRET=
 ```
 
 > **Segurança:** nunca versione `.env.local` e **nunca** coloque a chave `service_role` / `secret` em variáveis `NEXT_PUBLIC_`.
@@ -102,7 +106,7 @@ O projeto usa **Supabase CLI** com migrations versionadas em `supabase/migration
 
 > Os comandos com `--remote` operam direto no projeto linkado e **não exigem Docker Desktop** — Docker só é necessário para comandos locais como `supabase start` e `supabase db diff`.
 
-Os 10 arquivos em `supabase/migrations/` correspondem **nesta ordem exata** aos scripts idempotentes mantidos em `supabase/sql/` como referência para o SQL Editor:
+Os 11 arquivos em `supabase/migrations/` correspondem **nesta ordem exata** aos scripts idempotentes mantidos em `supabase/sql/` como referência para o SQL Editor:
 
 1. `20260101000001_schema.sql` (`supabase/sql/01_schema.sql`) — cria `subjects`, `tasks`, `study_sessions` e `user_settings`.
 2. `20260101000002_rls.sql` (`supabase/sql/02_rls.sql`) — concede permissões, habilita RLS e cria políticas por usuário.
@@ -114,11 +118,25 @@ Os 10 arquivos em `supabase/migrations/` correspondem **nesta ordem exata** aos 
 8. `20260101000008_atomic_operations_rpc.sql` (`supabase/sql/08_atomic_operations_rpc.sql`) — cria as funções Postgres `reorder_tasks_atomic`, `reorder_subjects_atomic`, `reorder_subject_groups_atomic` e `create_subject_group_with_subjects` (`security invoker`) para executar reordenação de Kanban, matérias/grupos e criação de grupo já com matérias em transação única.
 9. `20260101000009_performance_and_rls.sql` (`supabase/sql/09_performance_and_rls.sql`) — cria `normalize_search_text`, as RPCs `get_dashboard_summary` (agregados/streak no fuso do navegador) e `list_journal_sessions_page` (paginação + busca sem acentos sobre todo o histórico), índice parcial para o Diário e otimiza todas as políticas RLS com `(select auth.uid())` e `to authenticated`.
 10. `20260101000010_books_google_metadata.sql` (`supabase/sql/10_books_google_metadata.sql`) — adiciona em `books` as colunas `cover_url`, `google_volume_id`, `external_url` e `last_synced_at`, constraints HTTPS e índice único parcial por `(user_id, google_volume_id)`.
+11. `20260101000011_google_books_connections.sql` (`supabase/sql/11_google_books_connections.sql`) — cria `google_books_connections` (tokens OAuth server-side com RLS) e adiciona `last_read_at` em `books`.
 
 No painel do Supabase em **Authentication → URL Configuration**, configure:
 
 - **Site URL:** `http://localhost:3000` *(ou seu domínio de produção)*
 - **Redirect URLs:** `http://localhost:3000/auth/callback` *(adicione também `https://seu-dominio/auth/callback` após o deploy)*
+
+### Google Play Livros (opcional, gratuito)
+
+Para habilitar o botão **Conectar Google Play Livros** na Estante de Livros:
+
+1. No [Google Cloud Console](https://console.cloud.google.com/), crie um projeto gratuito e ative a **Books API**.
+2. Em **OAuth consent screen**, escolha **External**, preencha nome e e-mail, adicione o escopo `https://www.googleapis.com/auth/books` e cadastre seu e-mail em **Test users**.
+3. Em **Credentials → Create Credentials → OAuth client ID** (*Web application*), adicione as **Authorized redirect URIs**:
+   - `http://localhost:3000/api/google-books/callback`
+   - `https://seu-app.vercel.app/api/google-books/callback`
+4. Defina `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` no `.env.local` e nas variáveis de ambiente da Vercel (somente servidor — nunca use prefixo `NEXT_PUBLIC_`).
+
+> **Limitações conhecidas da API do Google:** `mylibrary` lista livros comprados/adicionados do catálogo da Google Play Store (PDFs/EPUBs enviados manualmente não costumam aparecer), e `readingpositions` informa a data da última leitura (e página aproximada em livros `GBS.PA<N>`), sem porcentagem pronta para EPUBs.
 
 ## Arquitetura
 
@@ -138,7 +156,7 @@ scripts/
 └── sync-obsidian.mjs     # sincronização local 1-comando para o cofre do Obsidian
 supabase/
 ├── config.jsonc          # configuração do projeto no Supabase CLI
-├── migrations/           # migrations versionadas (20260101000001..10_*.sql)
+├── migrations/           # migrations versionadas (20260101000001..11_*.sql)
 └── sql/                  # scripts idempotentes de referência para o SQL Editor
     ├── 01_schema.sql
     ├── 02_rls.sql
@@ -149,12 +167,13 @@ supabase/
     ├── 07_delete_subject_rpc.sql
     ├── 08_atomic_operations_rpc.sql
     ├── 09_performance_and_rls.sql
-    └── 10_books_google_metadata.sql
+    ├── 10_books_google_metadata.sql
+    └── 11_google_books_connections.sql
 src/
 ├── app/
 │   ├── (auth)/          # login, cadastro, esqueci-senha, redefinir-senha
 │   ├── (app)/           # /, /foco, /tarefas, /materias, /diario, /configuracoes
-│   ├── api/google-books/search/ # Route Handler protegido por sessão (busca Google Books)
+│   ├── api/google-books/ # Route Handlers: search, status, connect, callback, sync, disconnect
 │   ├── auth/callback/   # Route Handler: troca code por sessão via cookies
 │   ├── manifest.ts      # /manifest.webmanifest (PWA)
 │   └── not-found.tsx    # página 404
@@ -233,7 +252,7 @@ Os hooks `use-tasks`, `use-subjects`, `use-journal` (`useInfiniteQuery` paginado
 1. Cada requisição protegida passa por `src/proxy.ts` → `updateSession()` (`src/lib/supabase/proxy.ts`).
 2. `updateSession()` chama `supabase.auth.getUser()` para validar e renovar os cookies de sessão no servidor, e delega a decisão de redirecionamento para `getAuthRedirect()` (`src/lib/supabase/route-rules.ts`).
 3. O Route Handler `src/app/auth/callback/route.ts` conclui confirmações de e-mail e recuperação de senha usando o client server-side.
-4. Todas as **6 tabelas** (`subjects`, `subject_groups`, `tasks`, `study_sessions`, `user_settings` e `books`) possuem **Row Level Security (RLS)** habilitada com políticas restritas a **`to authenticated`** usando **`(select auth.uid())`** (otimização de *initPlan* no Postgres), garantindo que cada usuário autenticado acesse apenas registros cujo `user_id` corresponda à sua conta. O Dashboard agrega totais, streak e séries no Postgres (`get_dashboard_summary`, recebendo o fuso do navegador), o Diário pagina via `useInfiniteQuery` + `list_journal_sessions_page` com busca sem acentos sobre todo o histórico, e leituras completas para exportação/Obsidian (`listStudySessions`, `listTasks` e `scripts/sync-obsidian.mjs`) usam paginação por `.range()`. Operações compostas (`delete_subject_atomic`, `reorder_tasks_atomic`, `reorder_subjects_atomic`, `reorder_subject_groups_atomic`, `create_subject_group_with_subjects`) executam em transação única via RPC Postgres `security invoker`. Os detalhes e a ordem exata de criação estão na seção [Banco de dados (Supabase CLI e SQL Editor)](#banco-de-dados-supabase-cli-e-sql-editor) (`20260101000001_schema.sql` até `20260101000009_performance_and_rls.sql`).
+4. Todas as **7 tabelas** (`subjects`, `subject_groups`, `tasks`, `study_sessions`, `user_settings`, `books` e `google_books_connections`) possuem **Row Level Security (RLS)** habilitada com políticas restritas a **`to authenticated`** usando **`(select auth.uid())`** (otimização de *initPlan* no Postgres), garantindo que cada usuário autenticado acesse apenas registros cujo `user_id` corresponda à sua conta. O Dashboard agrega totais, streak e séries no Postgres (`get_dashboard_summary`, recebendo o fuso do navegador), o Diário pagina via `useInfiniteQuery` + `list_journal_sessions_page` com busca sem acentos sobre todo o histórico, e leituras completas para exportação/Obsidian (`listStudySessions`, `listTasks` e `scripts/sync-obsidian.mjs`) usam paginação por `.range()`. Operações compostas (`delete_subject_atomic`, `reorder_tasks_atomic`, `reorder_subjects_atomic`, `reorder_subject_groups_atomic`, `create_subject_group_with_subjects`) executam em transação única via RPC Postgres `security invoker`. Os detalhes e a ordem exata de criação estão na seção [Banco de dados (Supabase CLI e SQL Editor)](#banco-de-dados-supabase-cli-e-sql-editor) (`20260101000001_schema.sql` até `20260101000011_google_books_connections.sql`).
 
 ### Timer por timestamps, fila offline e PWA
 
@@ -258,6 +277,7 @@ Os hooks `use-tasks`, `use-subjects`, `use-journal` (`useInfiniteQuery` paginado
 | **`@dnd-kit` (Kanban e matérias)** | Suporta ponteiro, toque (com atraso para não travar rolagem) e teclado com acessibilidade adequada. |
 | **Vitest sobre módulos puros (`domain/`)** | Garante testes rápidos e determinísticos para cálculo de timer, streak, ordenação, filtros e exportadores sem acoplamento ao banco. |
 | **Dupla sincronização com Obsidian (File System Access API + script Node)** | O Brave desativa `showDirectoryPicker` por padrão; manter `scripts/sync-obsidian.mjs` permite sincronizar em 1 comando sem alterar flags do navegador. |
+| **OAuth 2.0 server-side para Google Play Livros (`/api/google-books/*`)** | Mantém `GOOGLE_CLIENT_SECRET`, `access_token` e `refresh_token` exclusivamente no servidor com proteção CSRF por cookie `HttpOnly`, sem expor tokens ao navegador e preservando sempre resumos/fichamentos do usuário durante sincronizações idempotentes. |
 
 ## Testes automatizados
 
